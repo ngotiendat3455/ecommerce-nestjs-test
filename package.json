@@ -1,0 +1,31 @@
+{
+  "name": "shopsphere",
+  "version": "0.0.1",
+  "private": true,
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "install:all": "npm install",
+    "build": "npm run build --workspaces --if-present",
+    "build:core": "npm run build --workspace @shopsphere/core-api",
+    "build:catalog": "npm run build --workspace @shopsphere/catalog-service",
+    "build:inventory": "npm run build --workspace @shopsphere/inventory-service",
+    "build:gateway": "npm run build --workspace @shopsphere/api-gateway",
+    "migration:run:core": "npm run migration:run --workspace @shopsphere/core-api",
+    "migration:run:catalog": "npm run migration:run --workspace @shopsphere/catalog-service",
+    "migration:run:inventory": "npm run migration:run --workspace @shopsphere/inventory-service",
+    "migration:show:core": "npm run migration:show --workspace @shopsphere/core-api",
+    "migration:show:catalog": "npm run migration:show --workspace @shopsphere/catalog-service",
+    "migration:show:inventory": "npm run migration:show --workspace @shopsphere/inventory-service",
+    "start:dev": "npm run start:dev --workspace @shopsphere/core-api",
+    "start:core": "npm run start:dev --workspace @shopsphere/core-api",
+    "start:core-api": "npm run start:dev --workspace @shopsphere/core-api",
+    "start:catalog": "npm run start:dev --workspace @shopsphere/catalog-service",
+    "start:inventory": "npm run start:dev --workspace @shopsphere/inventory-service",
+    "start:gateway": "npm run start:dev --workspace @shopsphere/api-gateway",
+    "lint": "npm run lint --workspaces --if-present",
+    "test": "npm run test --workspaces --if-present"
+  }
+}

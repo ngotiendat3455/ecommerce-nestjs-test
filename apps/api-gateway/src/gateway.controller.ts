@@ -1,0 +1,239 @@
+import {
+  Body,
+  Controller,
+  Get,
+  Headers,
+  Param,
+  Patch,
+  Post,
+  Res,
+  Delete,
+} from '@nestjs/common';
+
+import { GatewayService, ProxyResult } from './gateway.service';
+
+@Controller('api')
+export class GatewayController {
+  constructor(private readonly gatewayService: GatewayService) {}
+
+  @Get('health')
+  health() {
+    return { status: 'ok', service: 'api-gateway' };
+  }
+
+  @Post('auth/register')
+  register(@Body() body: unknown, @Res() response: any) {
+    return this.proxy(
+      response,
+      this.gatewayService.forward('core', 'POST', '/auth/register', body),
+    );
+  }
+
+  @Post('auth/login')
+  login(@Body() body: unknown, @Res() response: any) {
+    return this.proxy(
+      response,
+      this.gatewayService.forward('core', 'POST', '/auth/login', body),
+    );
+  }
+
+  @Get('products')
+  products(@Res() response: any) {
+    return this.proxy(
+      response,
+      this.gatewayService.forward('catalog', 'GET', '/products'),
+    );
+  }
+
+  @Post('products')
+  createProduct(@Body() body: unknown, @Res() response: any) {
+    return this.proxy(
+      response,
+      this.gatewayService.forward('catalog', 'POST', '/products', body),
+    );
+  }
+
+  @Get('products/:id')
+  product(@Param('id') id: string, @Res() response: any) {
+    return this.proxy(
+      response,
+      this.gatewayService.forward('catalog', 'GET', `/products/${id}`),
+    );
+  }
+
+  @Patch('products/:id')
+  updateProduct(
+    @Param('id') id: string,
+    @Body() body: unknown,
+    @Res() response: any,
+  ) {
+    return this.proxy(
+      response,
+      this.gatewayService.forward('catalog', 'PATCH', `/products/${id}`, body),
+    );
+  }
+
+  @Get('cart')
+  cart(@Headers('authorization') authorization: string, @Res() response: any) {
+    return this.proxy(
+      response,
+      this.gatewayService.forward(
+        'core',
+        'GET',
+        '/cart',
+        undefined,
+        authorization,
+      ),
+    );
+  }
+
+  @Post('cart/items')
+  addCartItem(
+    @Body() body: unknown,
+    @Headers('authorization') authorization: string,
+    @Res() response: any,
+  ) {
+    return this.proxy(
+      response,
+      this.gatewayService.forward(
+        'core',
+        'POST',
+        '/cart/items',
+        body,
+        authorization,
+      ),
+    );
+  }
+
+  @Patch('cart/items/:productId')
+  updateCartItem(
+    @Param('productId') productId: string,
+    @Body() body: unknown,
+    @Headers('authorization') authorization: string,
+    @Res() response: any,
+  ) {
+    return this.proxy(
+      response,
+      this.gatewayService.forward(
+        'core',
+        'PATCH',
+        `/cart/items/${productId}`,
+        body,
+        authorization,
+      ),
+    );
+  }
+
+  @Delete('cart/items/:productId')
+  removeCartItem(
+    @Param('productId') productId: string,
+    @Headers('authorization') authorization: string,
+    @Res() response: any,
+  ) {
+    return this.proxy(
+      response,
+      this.gatewayService.forward(
+        'core',
+        'DELETE',
+        `/cart/items/${productId}`,
+        undefined,
+        authorization,
+      ),
+    );
+  }
+
+  @Post('checkout')
+  checkout(
+    @Headers('authorization') authorization: string,
+    @Res() response: any,
+  ) {
+    console.log('>>>>>>>>>>>>> Authorization header:', authorization); // Log the authorization header
+    return this.proxy(
+      response,
+      this.gatewayService.forward(
+        'core',
+        'POST',
+        '/checkout',
+        undefined,
+        authorization,
+      ),
+    );
+  }
+
+  @Get('orders')
+  orders(
+    @Headers('authorization') authorization: string,
+    @Res() response: any,
+  ) {
+    return this.proxy(
+      response,
+      this.gatewayService.forward(
+        'core',
+        'GET',
+        '/orders',
+        undefined,
+        authorization,
+      ),
+    );
+  }
+
+  @Get('orders/:id')
+  order(
+    @Param('id') id: string,
+    @Headers('authorization') authorization: string,
+    @Res() response: any,
+  ) {
+    return this.proxy(
+      response,
+      this.gatewayService.forward(
+        'core',
+        'GET',
+        `/orders/${id}`,
+        undefined,
+        authorization,
+      ),
+    );
+  }
+
+  @Post('payments/:paymentId/success')
+  paymentSuccess(
+    @Param('paymentId') paymentId: string,
+    @Body() body: unknown,
+    @Headers('authorization') authorization: string,
+    @Res() response: any,
+  ) {
+    return this.proxy(
+      response,
+      this.gatewayService.forward(
+        'core',
+        'POST',
+        `/payments/${paymentId}/success`,
+        body,
+        authorization,
+      ),
+    );
+  }
+
+  @Post('payments/:paymentId/fail')
+  paymentFail(
+    @Param('paymentId') paymentId: string,
+    @Headers('authorization') authorization: string,
+    @Res() response: any,
+  ) {
+    return this.proxy(
+      response,
+      this.gatewayService.forward(
+        'core',
+        'POST',
+        `/payments/${paymentId}/fail`,
+        undefined,
+        authorization,
+      ),
+    );
+  }
+
+  private async proxy(response: any, request: Promise<ProxyResult>) {
+    const result = await request;
+    return response.status(result.status).send(result.body);
+  }
+}
