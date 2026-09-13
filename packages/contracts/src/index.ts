@@ -1,7 +1,9 @@
-export interface ProductResponse {
-  id: string;
-  name: string;
-  description?: string;
-  price: string;
-  active: boolean;
-}
+export * from './catalog.contracts';
+export * from './inventory.contracts';
+export * from './orders.contracts';
+export * from './payments.contracts';
+export * from './auth.contracts';
+export * from './cart.contracts';
+export * from './checkout.contracts';
+export * from './events.contracts';
+export * from './protos';

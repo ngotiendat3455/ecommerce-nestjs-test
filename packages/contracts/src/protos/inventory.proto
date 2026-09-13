@@ -1,0 +1,24 @@
+syntax = "proto3";
+
+package inventory;
+
+message InventoryItem {
+  string productId = 1;
+  int32 quantity = 2;
+}
+
+message ReserveRequest {
+  string idempotencyKey = 1;
+  repeated InventoryItem items = 2;
+}
+
+message InventoryReservation {
+  string id = 1;
+  string idempotencyKey = 2;
+  repeated InventoryItem items = 3;
+  string status = 4;
+}
+
+service InventoryService {
+  rpc Reserve(ReserveRequest) returns (InventoryReservation);
+}

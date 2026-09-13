@@ -11,6 +11,15 @@ import {
 } from '@nestjs/common';
 
 import { GatewayService, ProxyResult } from './gateway.service';
+import type {
+  RegisterRequest,
+  LoginRequest,
+  CreateProductRequest,
+  UpdateProductRequest,
+  AddCartItemRequest,
+  UpdateCartItemRequest,
+  PaymentSuccessRequest,
+} from '@shopsphere/contracts';
 
 @Controller('api')
 export class GatewayController {
@@ -22,7 +31,7 @@ export class GatewayController {
   }
 
   @Post('auth/register')
-  register(@Body() body: unknown, @Res() response: any) {
+  register(@Body() body: RegisterRequest, @Res() response: any) {
     return this.proxy(
       response,
       this.gatewayService.forward('core', 'POST', '/auth/register', body),
@@ -30,7 +39,7 @@ export class GatewayController {
   }
 
   @Post('auth/login')
-  login(@Body() body: unknown, @Res() response: any) {
+  login(@Body() body: LoginRequest, @Res() response: any) {
     return this.proxy(
       response,
       this.gatewayService.forward('core', 'POST', '/auth/login', body),
@@ -46,7 +55,7 @@ export class GatewayController {
   }
 
   @Post('products')
-  createProduct(@Body() body: unknown, @Res() response: any) {
+  createProduct(@Body() body: CreateProductRequest, @Res() response: any) {
     return this.proxy(
       response,
       this.gatewayService.forward('catalog', 'POST', '/products', body),
@@ -64,7 +73,7 @@ export class GatewayController {
   @Patch('products/:id')
   updateProduct(
     @Param('id') id: string,
-    @Body() body: unknown,
+    @Body() body: UpdateProductRequest,
     @Res() response: any,
   ) {
     return this.proxy(
@@ -89,7 +98,7 @@ export class GatewayController {
 
   @Post('cart/items')
   addCartItem(
-    @Body() body: unknown,
+    @Body() body: AddCartItemRequest,
     @Headers('authorization') authorization: string,
     @Res() response: any,
   ) {
@@ -108,7 +117,7 @@ export class GatewayController {
   @Patch('cart/items/:productId')
   updateCartItem(
     @Param('productId') productId: string,
-    @Body() body: unknown,
+    @Body() body: UpdateCartItemRequest,
     @Headers('authorization') authorization: string,
     @Res() response: any,
   ) {
@@ -198,7 +207,7 @@ export class GatewayController {
   @Post('payments/:paymentId/success')
   paymentSuccess(
     @Param('paymentId') paymentId: string,
-    @Body() body: unknown,
+    @Body() body: PaymentSuccessRequest,
     @Headers('authorization') authorization: string,
     @Res() response: any,
   ) {

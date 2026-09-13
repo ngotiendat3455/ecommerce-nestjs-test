@@ -7,6 +7,7 @@ import {
   Patch,
   Post,
 } from '@nestjs/common';
+import { GrpcMethod } from '@nestjs/microservices';
 
 import { CreateProductDto } from './dto/create-product.dto';
 import { UpdateProductDto } from './dto/update-product.dto';
@@ -22,11 +23,23 @@ export class ProductController {
     return this.productService.findAll();
   }
 
+  @GrpcMethod('CatalogService', 'FindById')
+  async findByIdGrpc(data: { id: string }): Promise<ProductEntity> {
+    return this.productService.findById(data.id);
+  }
+
   @Get(':id')
   async findById(
     @Param('id', new ParseUUIDPipe()) id: string,
   ): Promise<ProductEntity> {
     return this.productService.findById(id);
+  }
+
+  @GrpcMethod('CatalogService', 'FindByIds')
+  async findByIdsGrpc(data: { ids: string[] }): Promise<{ products: ProductEntity[] }> {
+    return {
+      products: await this.productService.findByIds(data.ids),
+    };
   }
 
   @Post()

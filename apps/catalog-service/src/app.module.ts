@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { TypeOrmModule } from '@nestjs/typeorm';
+import { resolve } from 'node:path';
 
 import { CatalogModule } from './catalog/catalog.module';
 
@@ -8,7 +9,11 @@ import { CatalogModule } from './catalog/catalog.module';
   imports: [
     ConfigModule.forRoot({
       isGlobal: true,
-      envFilePath: [__dirname + '/../.env', '.env'],
+      envFilePath: [
+        resolve(__dirname, '../../../../.env'),
+        resolve(__dirname, '../../../.env'),
+        resolve(process.cwd(), '.env'),
+      ],
     }),
 
     TypeOrmModule.forRootAsync({

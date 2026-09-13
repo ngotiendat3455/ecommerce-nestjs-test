@@ -29,15 +29,15 @@ npm run test
 
 The default development ports are:
 
-| Service           | URL                     |
-| ----------------- | ----------------------- |
-| API Gateway       | `http://localhost:4000` |
-| Core API          | `http://localhost:3000` |
-| Catalog Service   | `http://localhost:3001` |
-| Inventory Service | `http://localhost:3002` |
+| Service           | HTTP URL                | gRPC URL          |
+| ----------------- | ----------------------- | ----------------- |
+| API Gateway       | `http://localhost:4000` | -                 |
+| Core API          | `http://localhost:3000` | - (gRPC Client)   |
+| Catalog Service   | `http://localhost:3001` | `localhost:50051` |
+| Inventory Service | `http://localhost:3002` | `localhost:50052` |
 
-Use the gateway URL for client requests. Direct service URLs are useful for
-local service testing.
+Use the gateway URL for client requests. Direct service URLs and gRPC ports are useful for
+local service testing and high-performance inter-service communication.
 
 Database migrations remain scoped to their owning application:
 

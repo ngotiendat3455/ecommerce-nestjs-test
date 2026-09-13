@@ -1,6 +1,9 @@
 import 'reflect-metadata';
-import 'dotenv/config';
+import { config } from 'dotenv';
 import { DataSource } from 'typeorm';
+import { resolve } from 'node:path';
+
+config({ path: resolve(__dirname, '../../../../.env') });
 
 import { ProductEntity } from '../catalog/product.entity';
 

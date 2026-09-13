@@ -5,8 +5,9 @@ import {
   IsString,
   Min,
 } from 'class-validator';
+import { CreateProductRequest } from '@shopsphere/contracts';
 
-export class CreateProductDto {
+export class CreateProductDto implements CreateProductRequest {
   @IsString()
   name: string;
 

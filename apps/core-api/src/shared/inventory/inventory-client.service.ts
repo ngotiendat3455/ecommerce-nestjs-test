@@ -1,70 +1,78 @@
 import {
   ConflictException,
   HttpException,
+  Inject,
   Injectable,
+  OnModuleInit,
   ServiceUnavailableException,
 } from '@nestjs/common';
-import { HttpService } from '@nestjs/axios';
-import { ConfigService } from '@nestjs/config';
-import { AxiosError } from 'axios';
+import type { ClientGrpc } from '@nestjs/microservices';
 import { firstValueFrom } from 'rxjs';
+import {
+  ReservationItem,
+  ReserveInventoryRequest,
+  ReserveInventoryResponse,
+} from '@shopsphere/contracts';
 
-export interface InventoryReservation {
-  id: string;
-  idempotencyKey: string;
-  items: Array<{ productId: string; quantity: number }>;
-  status: string;
+export type InventoryReservation = ReserveInventoryResponse;
+
+interface InventoryGrpcService {
+  reserve(data: {
+    idempotencyKey: string;
+    items: ReservationItem[];
+  }): any;
 }
 
 @Injectable()
-export class InventoryClientService {
-  private readonly inventoryUrl: string;
+export class InventoryClientService implements OnModuleInit {
+  private inventoryService: InventoryGrpcService;
 
   constructor(
-    private readonly httpService: HttpService,
-    private readonly configService: ConfigService,
-  ) {
-    this.inventoryUrl = this.configService.get<string>(
-      'INVENTORY_SERVICE_URL',
-      'http://localhost:3002',
-    );
+    @Inject('INVENTORY_PACKAGE') private readonly client: ClientGrpc,
+  ) {}
+
+  onModuleInit() {
+    this.inventoryService =
+      this.client.getService<InventoryGrpcService>('InventoryService');
   }
 
   async reserve(
-    items: Array<{ productId: string; quantity: number }>,
+    items: ReservationItem[],
     idempotencyKey: string,
   ): Promise<InventoryReservation> {
     try {
-      const response = await firstValueFrom(
-        this.httpService.post<InventoryReservation>(
-          `${this.inventoryUrl}/inventory/reservations`,
-          { items, idempotencyKey },
-          { timeout: 3000 },
-        ),
+      return await firstValueFrom(
+        this.inventoryService.reserve({ items, idempotencyKey }),
       );
-
-      return response.data;
     } catch (error) {
-      const axiosError = error as AxiosError<{ message?: string | string[] }>;
-      const status = axiosError.response?.status;
-      const downstreamMessage = axiosError.response?.data?.message;
+      if (typeof error === 'object' && error !== null) {
+        const grpcError = error as {
+          code?: number;
+          details?: string;
+          message?: string;
+          status?: number;
+        };
 
-      if (status === 409) {
-        throw new ConflictException(
-          downstreamMessage ?? 'Insufficient inventory',
-        );
-      }
+        const status = grpcError.code ?? grpcError.status;
+        const downstreamMessage = grpcError.details ?? grpcError.message;
 
-      if (error instanceof HttpException) {
-        throw error;
-      }
+        if (
+          status === 9 ||
+          status === 409 ||
+          downstreamMessage?.includes('Insufficient inventory')
+        ) {
+          throw new ConflictException(
+            downstreamMessage ?? 'Insufficient inventory',
+          );
+        }
 
-      if (status && downstreamMessage) {
-        const message = Array.isArray(downstreamMessage)
-          ? downstreamMessage.join(', ')
-          : downstreamMessage;
+        if (error instanceof HttpException) {
+          throw error;
+        }
 
-        throw new HttpException(message, status);
+        if (status && downstreamMessage) {
+          throw new HttpException(downstreamMessage, status);
+        }
       }
 
       throw new ServiceUnavailableException('Inventory service unavailable');

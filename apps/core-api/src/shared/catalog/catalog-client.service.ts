@@ -1,49 +1,50 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
-import { HttpService } from '@nestjs/axios';
-import { ConfigService } from '@nestjs/config';
+import {
+  Inject,
+  Injectable,
+  NotFoundException,
+  OnModuleInit,
+} from '@nestjs/common';
+import type { ClientGrpc } from '@nestjs/microservices';
 import { firstValueFrom } from 'rxjs';
+import { ProductResponse } from '@shopsphere/contracts';
 
-export interface CatalogProduct {
-  id: string;
-  name: string;
-  description?: string;
-  price: string;
-  active: boolean;
-  createdAt: string;
-  updatedAt: string;
+export type CatalogProduct = ProductResponse;
+
+interface CatalogGrpcService {
+  findById(data: { id: string }): any;
+  findByIds(data: { ids: string[] }): any;
 }
 
 @Injectable()
-export class CatalogClientService {
-  private readonly catalogUrl: string;
+export class CatalogClientService implements OnModuleInit {
+  private catalogService: CatalogGrpcService;
 
   constructor(
-    private readonly httpService: HttpService,
-    private readonly configService: ConfigService,
-  ) {
-    this.catalogUrl = this.configService.get<string>(
-      'CATALOG_SERVICE_URL',
-      'http://localhost:3001',
-    );
+    @Inject('CATALOG_PACKAGE') private readonly client: ClientGrpc,
+  ) {}
+
+  onModuleInit() {
+    this.catalogService =
+      this.client.getService<CatalogGrpcService>('CatalogService');
   }
 
   async findById(id: string): Promise<CatalogProduct> {
     try {
-      const response = await firstValueFrom(
-        this.httpService.get<CatalogProduct>(
-          `${this.catalogUrl}/products/${id}`,
-        ),
-      );
-
-      return response.data;
+      return await firstValueFrom(this.catalogService.findById({ id }));
     } catch {
-      throw new NotFoundException('Product not found');
+      throw new NotFoundException(`Product not found: ${id}`);
     }
   }
 
   async findByIds(ids: string[]): Promise<CatalogProduct[]> {
-    const products = await Promise.all(ids.map((id) => this.findById(id)));
+    if (!ids.length) {
+      return [];
+    }
 
-    return products;
+    const response = (await firstValueFrom(
+      this.catalogService.findByIds({ ids }),
+    )) as { products?: CatalogProduct[] } | undefined;
+
+    return response?.products ?? [];
   }
 }

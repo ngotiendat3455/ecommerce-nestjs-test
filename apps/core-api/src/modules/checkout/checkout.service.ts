@@ -12,6 +12,8 @@ import { InventoryClientService } from '../../shared/inventory/inventory-client.
 import { OrdersService } from '../orders/orders.service';
 import { PaymentsService } from '../payments/payments.service';
 
+import { CheckoutResponse } from '@shopsphere/contracts';
+
 @Injectable()
 export class CheckoutService {
   constructor(
@@ -23,7 +25,7 @@ export class CheckoutService {
     private readonly paymentsService: PaymentsService,
   ) {}
 
-  async checkout(userId: string): Promise<{ order: any; payment: any }> {
+  async checkout(userId: string): Promise<CheckoutResponse> {
     return this.dataSource.transaction(async (manager: EntityManager) => {
       const cartItems = await this.cartService.getCart(userId, manager);
 

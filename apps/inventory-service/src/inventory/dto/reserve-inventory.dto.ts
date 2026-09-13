@@ -7,8 +7,12 @@ import {
   ValidateNested,
 } from 'class-validator';
 import { Type } from 'class-transformer';
+import type {
+  ReservationItem,
+  ReserveInventoryRequest,
+} from '@shopsphere/contracts';
 
-export class ReservationItemDto {
+export class ReservationItemDto implements ReservationItem {
   @IsUUID()
   productId: string;
 
@@ -17,7 +21,7 @@ export class ReservationItemDto {
   quantity: number;
 }
 
-export class ReserveInventoryDto {
+export class ReserveInventoryDto implements ReserveInventoryRequest {
   @IsString()
   @IsNotEmpty()
   idempotencyKey: string;

@@ -1,0 +1,30 @@
+syntax = "proto3";
+
+package catalog;
+
+message Product {
+  string id = 1;
+  string name = 2;
+  string description = 3;
+  string price = 4;
+  bool active = 5;
+  string createdAt = 6;
+  string updatedAt = 7;
+}
+
+message FindByIdRequest {
+  string id = 1;
+}
+
+message FindByIdsRequest {
+  repeated string ids = 1;
+}
+
+message FindByIdsResponse {
+  repeated Product products = 1;
+}
+
+service CatalogService {
+  rpc FindById(FindByIdRequest) returns (Product);
+  rpc FindByIds(FindByIdsRequest) returns (FindByIdsResponse);
+}

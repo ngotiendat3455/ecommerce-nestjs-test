@@ -5,8 +5,9 @@ import {
   IsString,
   Min,
 } from 'class-validator';
+import { UpdateProductRequest } from '@shopsphere/contracts';
 
-export class UpdateProductDto {
+export class UpdateProductDto implements UpdateProductRequest {
   @IsOptional()
   @IsString()
   name?: string;
