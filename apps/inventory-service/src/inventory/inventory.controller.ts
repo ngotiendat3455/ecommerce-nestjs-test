@@ -13,6 +13,7 @@ import {
   EventPattern as SubscribeEvent,
   GrpcMethod,
 } from '@nestjs/microservices';
+import { recordSagaEvent } from '@shopsphere/telemetry';
 import { EventPattern } from '@shopsphere/contracts';
 import type {
   OrderCreatedEvent,
@@ -71,6 +72,7 @@ export class InventoryController {
           status: 'RESERVED',
         },
       );
+      recordSagaEvent(EventPattern.ORDER_CREATED, 'SUCCESS');
     } catch (error: any) {
       this.logger.warn(
         `[RabbitMQ] Reservation failed for order ${data.orderId}: ${error?.message}`,
@@ -82,6 +84,7 @@ export class InventoryController {
           reason: error?.message ?? 'Insufficient inventory',
         },
       );
+      recordSagaEvent(EventPattern.ORDER_CREATED, 'FAILED');
     }
   }
 
@@ -104,6 +107,7 @@ export class InventoryController {
         },
       );
     }
+    recordSagaEvent(EventPattern.PAYMENT_COMPLETED, 'SUCCESS');
   }
 
   @SubscribeEvent(EventPattern.PAYMENT_FAILED)
@@ -128,6 +132,7 @@ export class InventoryController {
         },
       );
     }
+    recordSagaEvent(EventPattern.PAYMENT_FAILED, 'SUCCESS');
   }
 
   @Post('reservations')

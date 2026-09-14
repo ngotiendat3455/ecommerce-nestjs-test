@@ -1,0 +1,118 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: core-api
+  namespace: shopsphere
+  labels:
+    app: core-api
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: core-api
+  template:
+    metadata:
+      labels:
+        app: core-api
+    spec:
+      containers:
+        - name: core-api
+          image: shopsphere/core-api:latest
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 3000
+              name: http
+          env:
+            - name: NODE_ENV
+              valueFrom:
+                configMapKeyRef:
+                  name: shopsphere-config
+                  key: NODE_ENV
+            - name: CORE_DB_HOST
+              valueFrom:
+                configMapKeyRef:
+                  name: shopsphere-config
+                  key: CORE_DB_HOST
+            - name: CORE_DB_PORT
+              valueFrom:
+                configMapKeyRef:
+                  name: shopsphere-config
+                  key: CORE_DB_PORT
+            - name: CORE_DB_NAME
+              valueFrom:
+                configMapKeyRef:
+                  name: shopsphere-config
+                  key: CORE_DB_NAME
+            - name: CORE_DB_USERNAME
+              valueFrom:
+                secretKeyRef:
+                  name: shopsphere-secrets
+                  key: DB_USERNAME
+            - name: CORE_DB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: shopsphere-secrets
+                  key: DB_PASSWORD
+            - name: JWT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: shopsphere-secrets
+                  key: JWT_SECRET
+            - name: RABBITMQ_HOST
+              valueFrom:
+                configMapKeyRef:
+                  name: shopsphere-config
+                  key: RABBITMQ_HOST
+            - name: RABBITMQ_PORT
+              valueFrom:
+                configMapKeyRef:
+                  name: shopsphere-config
+                  key: RABBITMQ_PORT
+            - name: CATALOG_GRPC_URL
+              valueFrom:
+                configMapKeyRef:
+                  name: shopsphere-config
+                  key: CATALOG_GRPC_URL
+            - name: INVENTORY_GRPC_URL
+              valueFrom:
+                configMapKeyRef:
+                  name: shopsphere-config
+                  key: INVENTORY_GRPC_URL
+            - name: OTEL_EXPORTER_OTLP_ENDPOINT
+              valueFrom:
+                configMapKeyRef:
+                  name: shopsphere-config
+                  key: OTEL_EXPORTER_OTLP_ENDPOINT
+          resources:
+            requests:
+              cpu: "150m"
+              memory: "192Mi"
+            limits:
+              cpu: "500m"
+              memory: "384Mi"
+          readinessProbe:
+            httpGet:
+              path: /metrics
+              port: 3000
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /metrics
+              port: 3000
+            initialDelaySeconds: 10
+            periodSeconds: 15
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: core-api
+  namespace: shopsphere
+spec:
+  selector:
+    app: core-api
+  ports:
+    - name: http
+      protocol: TCP
+      port: 3000
+      targetPort: 3000

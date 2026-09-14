@@ -1,3 +1,11 @@
+import {
+  initTelemetry,
+  setupMetricsEndpoint,
+  StructuredTraceLogger,
+} from '@shopsphere/telemetry';
+
+initTelemetry(process.env.OTEL_SERVICE_NAME ?? 'core-api');
+
 import { ValidationPipe } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { MicroserviceOptions, Transport } from '@nestjs/microservices';
@@ -5,7 +13,11 @@ import { MicroserviceOptions, Transport } from '@nestjs/microservices';
 import { AppModule } from './app.module';
 
 async function bootstrap() {
-  const app = await NestFactory.create(AppModule);
+  const app = await NestFactory.create(AppModule, {
+    logger: new StructuredTraceLogger(
+      process.env.OTEL_SERVICE_NAME ?? 'core-api',
+    ),
+  });
 
   app.useGlobalPipes(
     new ValidationPipe({
@@ -26,6 +38,7 @@ async function bootstrap() {
     },
   });
 
+  setupMetricsEndpoint(app);
   await app.startAllMicroservices();
   await app.listen(process.env.PORT ?? 3000);
 }

@@ -1,5 +1,6 @@
-import { Injectable, ServiceUnavailableException } from '@nestjs/common';
+import { Injectable, Logger, ServiceUnavailableException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { CircuitBreaker } from '@shopsphere/telemetry';
 
 export interface ProxyResult {
   status: number;
@@ -8,8 +9,13 @@ export interface ProxyResult {
 
 @Injectable()
 export class GatewayService {
+  private readonly logger = new Logger(GatewayService.name);
   private readonly coreUrl: string;
   private readonly catalogUrl: string;
+  private readonly breakers = {
+    core: new CircuitBreaker('core-api', { failureThreshold: 3, recoveryTimeout: 10000 }),
+    catalog: new CircuitBreaker('catalog-service', { failureThreshold: 3, recoveryTimeout: 10000 }),
+  };
 
   constructor(private readonly configService: ConfigService) {
     this.coreUrl = this.configService.get<string>(
@@ -40,21 +46,35 @@ export class GatewayService {
       headers['content-type'] = 'application/json';
     }
 
-    try {
-      const response = await fetch(`${baseUrl}${path}`, {
-        method,
-        headers,
-        body: body === undefined ? undefined : JSON.stringify(body),
-        signal: AbortSignal.timeout(5000),
-      });
-      const contentType = response.headers.get('content-type') ?? '';
-      const responseBody = contentType.includes('application/json')
-        ? await response.json()
-        : await response.text();
+    const breaker = this.breakers[service];
 
-      return { status: response.status, body: responseBody };
-    } catch {
-      throw new ServiceUnavailableException(`${service} service unavailable`);
+    try {
+      return await breaker.execute(async () => {
+        const response = await fetch(`${baseUrl}${path}`, {
+          method,
+          headers,
+          body: body === undefined ? undefined : JSON.stringify(body),
+          signal: AbortSignal.timeout(5000),
+        });
+
+        // If response is 5xx, consider it an upstream error that trips the breaker
+        if (response.status >= 500) {
+          throw new Error(`Upstream ${service} returned HTTP ${response.status}`);
+        }
+
+        const contentType = response.headers.get('content-type') ?? '';
+        const responseBody = contentType.includes('application/json')
+          ? await response.json()
+          : await response.text();
+
+        return { status: response.status, body: responseBody };
+      });
+    } catch (err: any) {
+      this.logger.warn(`Forward to ${service} failed: ${err.message}. Circuit status: ${breaker.getState()}`);
+      throw new ServiceUnavailableException(
+        `${service} service unavailable: ${err.message}`,
+      );
     }
   }
 }
+

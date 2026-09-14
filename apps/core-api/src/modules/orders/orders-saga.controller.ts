@@ -1,5 +1,6 @@
 import { Controller, Logger } from '@nestjs/common';
 import { EventPattern as SubscribeEvent } from '@nestjs/microservices';
+import { recordSagaEvent } from '@shopsphere/telemetry';
 import { EventPattern } from '@shopsphere/contracts';
 import type {
   InventoryReservedEvent,
@@ -20,6 +21,7 @@ export class OrdersSagaController {
     this.logger.log(
       `Saga [InventoryReserved]: Stock reserved for order ${data.orderId}`,
     );
+    recordSagaEvent(EventPattern.INVENTORY_RESERVED, 'SUCCESS');
   }
 
   @SubscribeEvent(EventPattern.INVENTORY_RESERVATION_FAILED)
@@ -30,6 +32,7 @@ export class OrdersSagaController {
       `Saga [InventoryReservationFailed]: Cancelling order ${data.orderId}. Reason: ${data.reason}`,
     );
     await this.ordersService.updateOrderStatus(data.orderId, 'CANCELLED');
+    recordSagaEvent(EventPattern.INVENTORY_RESERVATION_FAILED, 'FAILED');
   }
 
   @SubscribeEvent(EventPattern.INVENTORY_CONFIRMED)
@@ -37,6 +40,7 @@ export class OrdersSagaController {
     this.logger.log(
       `Saga [InventoryConfirmed]: Inventory committed for order ${data.orderId}`,
     );
+    recordSagaEvent(EventPattern.INVENTORY_CONFIRMED, 'SUCCESS');
   }
 
   @SubscribeEvent(EventPattern.INVENTORY_RELEASED)
@@ -44,5 +48,7 @@ export class OrdersSagaController {
     this.logger.log(
       `Saga [InventoryReleased]: Inventory returned to stock for order ${data.orderId}`,
     );
+    recordSagaEvent(EventPattern.INVENTORY_RELEASED, 'SUCCESS');
   }
 }
+

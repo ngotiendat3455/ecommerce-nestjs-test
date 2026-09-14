@@ -1,0 +1,56 @@
+groups:
+  - name: shopsphere-microservices-alerts
+    rules:
+      - alert: ServiceDown
+        expr: up == 0
+        for: 30s
+        labels:
+          severity: critical
+        annotations:
+          summary: "Microservice {{ $labels.job }} is DOWN"
+          description: "Service {{ $labels.job }} (instance {{ $labels.instance }}) has been unreachable for more than 30 seconds."
+
+      - alert: HighHttpErrorRate5xx
+        expr: (sum(rate(http_requests_total{status_code=~"5.."}[1m])) by (job) / sum(rate(http_requests_total[1m])) by (job)) > 0.05
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "High HTTP 5xx Error Rate on {{ $labels.job }}"
+          description: "More than 5% of requests on {{ $labels.job }} resulted in HTTP 5xx errors."
+
+      - alert: HighHttpLatencyP95
+        expr: histogram_quantile(0.95, sum(rate(http_request_duration_seconds_bucket[1m])) by (le, job)) > 1.5
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: "High HTTP P95 Latency on {{ $labels.job }}"
+          description: "P95 response latency on {{ $labels.job }} is above 1.5 seconds."
+
+      - alert: SagaFailureSpike
+        expr: sum(rate(saga_events_total{status="FAILED"}[1m])) by (event_type) > 0.2
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Saga Failure Spike on {{ $labels.event_type }}"
+          description: "High rate of failed Saga choreography events detected."
+
+      - alert: NodeJsEventLoopLagHigh
+        expr: nodejs_eventloop_lag_seconds > 0.2
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Node.js Event Loop Lag High on {{ $labels.job }}"
+          description: "Event loop delay on {{ $labels.job }} is {{ $value }}s."
+
+      - alert: NodeJsHighMemoryUsage
+        expr: (nodejs_heap_size_used_bytes / nodejs_heap_size_total_bytes) > 0.9
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Node.js High Heap Memory on {{ $labels.job }}"
+          description: "V8 Heap memory usage on {{ $labels.job }} is above 90% capacity."

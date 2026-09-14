@@ -4,6 +4,7 @@ import { TypeOrmModule } from '@nestjs/typeorm';
 import { resolve } from 'node:path';
 
 import { CatalogModule } from './catalog/catalog.module';
+import { RedisModule } from './redis/redis.module';
 
 @Module({
   imports: [
@@ -32,6 +33,7 @@ import { CatalogModule } from './catalog/catalog.module';
       }),
     }),
 
+    RedisModule,
     CatalogModule,
   ],
 })

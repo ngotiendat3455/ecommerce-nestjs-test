@@ -17,7 +17,9 @@
       "@shopsphere/contracts": ["packages/contracts/src/index.ts"],
       "@shopsphere/contracts/*": ["packages/contracts/src/*"],
       "@shopsphere/common": ["packages/common/src/index.ts"],
-      "@shopsphere/common/*": ["packages/common/src/*"]
+      "@shopsphere/common/*": ["packages/common/src/*"],
+      "@shopsphere/telemetry": ["packages/telemetry/src/index.ts"],
+      "@shopsphere/telemetry/*": ["packages/telemetry/src/*"]
     }
   },
   "include": ["types/**/*.d.ts"]
