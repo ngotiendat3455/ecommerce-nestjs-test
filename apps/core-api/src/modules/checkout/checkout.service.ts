@@ -1,28 +1,37 @@
 import {
   BadRequestException,
   ConflictException,
+  Inject,
   Injectable,
+  Logger,
   NotFoundException,
 } from '@nestjs/common';
+import { ClientProxy } from '@nestjs/microservices';
 import { DataSource, EntityManager } from 'typeorm';
 
 import { CartService } from '../cart/cart.service';
 import { CatalogClientService } from '../../shared/catalog/catalog-client.service';
-import { InventoryClientService } from '../../shared/inventory/inventory-client.service';
 import { OrdersService } from '../orders/orders.service';
 import { PaymentsService } from '../payments/payments.service';
 
-import { CheckoutResponse } from '@shopsphere/contracts';
+import {
+  CheckoutResponse,
+  EventPattern,
+  OrderCreatedEvent,
+} from '@shopsphere/contracts';
 
 @Injectable()
 export class CheckoutService {
+  private readonly logger = new Logger(CheckoutService.name);
+
   constructor(
     private readonly dataSource: DataSource,
     private readonly cartService: CartService,
     private readonly catalogClient: CatalogClientService,
-    private readonly inventoryClient: InventoryClientService,
     private readonly ordersService: OrdersService,
     private readonly paymentsService: PaymentsService,
+    @Inject('INVENTORY_SERVICE')
+    private readonly inventoryClientProxy: ClientProxy,
   ) {}
 
   async checkout(userId: string): Promise<CheckoutResponse> {
@@ -72,14 +81,6 @@ export class CheckoutService {
         manager,
       );
 
-      const reservation = await this.inventoryClient.reserve(
-        cartItems.map((item) => ({
-          productId: item.productId,
-          quantity: item.quantity,
-        })),
-        order.id,
-      );
-
       const payment = await this.paymentsService.createPendingPayment(
         order.id,
         totalAmount.toFixed(2),
@@ -87,6 +88,39 @@ export class CheckoutService {
       );
 
       await this.cartService.clearCart(userId, manager);
+
+      this.logger.log(
+        `[RabbitMQ] Emitted ${EventPattern.ORDER_CREATED} for order ${order.id}`,
+      );
+
+      this.inventoryClientProxy.emit<any, OrderCreatedEvent>(
+        EventPattern.ORDER_CREATED,
+        {
+          orderId: order.id,
+          userId,
+          totalAmount: order.totalAmount,
+          items: order.items.map((item) => ({
+            productId: item.productId,
+            productName: item.productName,
+            unitPrice: item.unitPrice,
+            quantity: item.quantity,
+          })),
+          createdAt:
+            order.createdAt instanceof Date
+              ? order.createdAt.toISOString()
+              : new Date().toISOString(),
+        },
+      );
+
+      const reservation = {
+        id: order.id,
+        idempotencyKey: order.id,
+        items: cartItems.map((item) => ({
+          productId: item.productId,
+          quantity: item.quantity,
+        })),
+        status: 'PENDING' as const,
+      };
 
       return {
         order,

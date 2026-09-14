@@ -71,4 +71,22 @@ export class OrdersService {
 
     return updatedOrder;
   }
+
+  async updateOrderStatus(
+    orderId: string,
+    status: string,
+    manager?: EntityManager,
+  ): Promise<OrderEntity> {
+    const updatedOrder = await this.orderRepository.updateStatus(
+      orderId,
+      status,
+      manager,
+    );
+
+    if (!updatedOrder) {
+      throw new NotFoundException('Order not found');
+    }
+
+    return updatedOrder;
+  }
 }

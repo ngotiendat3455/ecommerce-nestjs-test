@@ -1,5 +1,16 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import {
+  Inject,
+  Injectable,
+  Logger,
+  NotFoundException,
+} from '@nestjs/common';
+import { ClientProxy } from '@nestjs/microservices';
 import { EntityManager } from 'typeorm';
+import {
+  EventPattern,
+  PaymentCompletedEvent,
+  PaymentFailedEvent,
+} from '@shopsphere/contracts';
 
 import { OrdersService } from '../orders/orders.service';
 import { PaymentEntity } from './payment.entity';
@@ -7,9 +18,13 @@ import { PaymentRepository } from './payment.repository';
 
 @Injectable()
 export class PaymentsService {
+  private readonly logger = new Logger(PaymentsService.name);
+
   constructor(
     private readonly paymentRepository: PaymentRepository,
     private readonly ordersService: OrdersService,
+    @Inject('INVENTORY_SERVICE')
+    private readonly inventoryClient: ClientProxy,
   ) {}
 
   async createPendingPayment(
@@ -55,6 +70,20 @@ export class PaymentsService {
       manager,
     );
 
+    this.logger.log(
+      `[RabbitMQ] Emitting ${EventPattern.PAYMENT_COMPLETED} for order ${existingPayment.order.id}`,
+    );
+
+    this.inventoryClient.emit<any, PaymentCompletedEvent>(
+      EventPattern.PAYMENT_COMPLETED,
+      {
+        paymentId: payment.id,
+        orderId: existingPayment.order.id,
+        amount: payment.amount,
+        transactionId: providerTransactionId ?? 'manual-success',
+      },
+    );
+
     return payment;
   }
 
@@ -84,6 +113,19 @@ export class PaymentsService {
       existingPayment.order.id,
       'PAYMENT_FAILED',
       manager,
+    );
+
+    this.logger.log(
+      `[RabbitMQ] Emitting ${EventPattern.PAYMENT_FAILED} for order ${existingPayment.order.id}`,
+    );
+
+    this.inventoryClient.emit<any, PaymentFailedEvent>(
+      EventPattern.PAYMENT_FAILED,
+      {
+        paymentId: payment.id,
+        orderId: existingPayment.order.id,
+        reason: 'Payment failed or cancelled',
+      },
     );
 
     return payment;

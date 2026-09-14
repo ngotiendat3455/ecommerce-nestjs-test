@@ -12,7 +12,7 @@ export interface ReserveInventoryResponse {
   id: string;
   idempotencyKey: string;
   items: ReservationItem[];
-  status: 'RESERVED' | 'CANCELLED';
+  status: 'PENDING' | 'RESERVED' | 'CANCELLED' | 'CONFIRMED';
   createdAt?: string;
 }
 

@@ -13,6 +13,7 @@ import { PaymentsModule } from './modules/payments/payments.module';
 import { DatabaseModule } from './shared/database/database.module';
 import { CatalogClientModule } from './shared/catalog/catalog-client.module';
 import { InventoryClientModule } from './shared/inventory/inventory-client.module';
+import { MessagingModule } from './shared/messaging/messaging.module';
 
 @Module({
   imports: [
@@ -25,6 +26,7 @@ import { InventoryClientModule } from './shared/inventory/inventory-client.modul
       ],
     }),
     DatabaseModule,
+    MessagingModule,
     CatalogClientModule,
     InventoryClientModule,
     UsersModule,

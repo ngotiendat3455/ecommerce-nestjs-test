@@ -90,4 +90,82 @@ export class InventoryService {
       return reservationRepository.save(reservation);
     });
   }
+
+  async confirm(orderId: string): Promise<ReservationEntity | null> {
+    const reservation =
+      await this.reservationRepository.findByIdempotencyKey(orderId);
+    if (!reservation) {
+      return null;
+    }
+    if (reservation.status !== 'RESERVED') {
+      return reservation;
+    }
+
+    return this.dataSource.transaction(async (manager) => {
+      const reservationRepository = manager.getRepository(ReservationEntity);
+      const inventoryRepository = manager.getRepository(InventoryEntity);
+
+      for (const item of reservation.items) {
+        const inventory = await inventoryRepository
+          .createQueryBuilder('inventory')
+          .setLock('pessimistic_write')
+          .where('inventory.product_id = :productId', {
+            productId: item.productId,
+          })
+          .getOne();
+
+        if (inventory) {
+          inventory.reservedQuantity = Math.max(
+            0,
+            inventory.reservedQuantity - item.quantity,
+          );
+          await inventoryRepository.save(inventory);
+        }
+      }
+
+      reservation.status = 'CONFIRMED';
+      return reservationRepository.save(reservation);
+    });
+  }
+
+  async release(
+    orderId: string,
+    reason?: string,
+  ): Promise<ReservationEntity | null> {
+    const reservation =
+      await this.reservationRepository.findByIdempotencyKey(orderId);
+    if (!reservation) {
+      return null;
+    }
+    if (reservation.status === 'CANCELLED') {
+      return reservation;
+    }
+
+    return this.dataSource.transaction(async (manager) => {
+      const reservationRepository = manager.getRepository(ReservationEntity);
+      const inventoryRepository = manager.getRepository(InventoryEntity);
+
+      for (const item of reservation.items) {
+        const inventory = await inventoryRepository
+          .createQueryBuilder('inventory')
+          .setLock('pessimistic_write')
+          .where('inventory.product_id = :productId', {
+            productId: item.productId,
+          })
+          .getOne();
+
+        if (inventory) {
+          inventory.availableQuantity += item.quantity;
+          inventory.reservedQuantity = Math.max(
+            0,
+            inventory.reservedQuantity - item.quantity,
+          );
+          await inventoryRepository.save(inventory);
+        }
+      }
+
+      reservation.status = 'CANCELLED';
+      return reservationRepository.save(reservation);
+    });
+  }
 }
