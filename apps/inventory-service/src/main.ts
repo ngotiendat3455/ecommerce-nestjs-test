@@ -37,12 +37,13 @@ async function bootstrap() {
   });
 
   app.connectMicroservice<MicroserviceOptions>({
-    transport: Transport.RMQ,
+    transport: Transport.KAFKA,
     options: {
-      urls: [process.env.RABBITMQ_URL ?? 'amqp://guest:guest@localhost:5672'],
-      queue: 'inventory_queue',
-      queueOptions: {
-        durable: true,
+      client: {
+        brokers: [process.env.KAFKA_BROKER ?? 'localhost:19092'],
+      },
+      consumer: {
+        groupId: 'inventory-consumer-group',
       },
     },
   });

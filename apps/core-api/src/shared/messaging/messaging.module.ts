@@ -11,17 +11,18 @@ import { ClientsModule, Transport } from '@nestjs/microservices';
         imports: [ConfigModule],
         inject: [ConfigService],
         useFactory: (configService: ConfigService) => ({
-          transport: Transport.RMQ,
+          transport: Transport.KAFKA,
           options: {
-            urls: [
-              configService.get<string>(
-                'RABBITMQ_URL',
-                'amqp://guest:guest@localhost:5672',
-              ),
-            ],
-            queue: 'inventory_queue',
-            queueOptions: {
-              durable: true,
+            client: {
+              brokers: [
+                configService.get<string>(
+                  'KAFKA_BROKER',
+                  'localhost:19092',
+                ),
+              ],
+            },
+            consumer: {
+              groupId: 'core-inventory-client-group',
             },
           },
         }),

@@ -1,4 +1,10 @@
-export interface OrderCreatedEvent {
+export interface BaseDomainEvent {
+  eventId?: string;
+  correlationId?: string;
+  timestamp?: string;
+}
+
+export interface OrderCreatedEvent extends BaseDomainEvent {
   orderId: string;
   userId: string;
   totalAmount: string;
@@ -11,7 +17,7 @@ export interface OrderCreatedEvent {
   createdAt: string;
 }
 
-export interface InventoryReservedEvent {
+export interface InventoryReservedEvent extends BaseDomainEvent {
   reservationId: string;
   orderId: string;
   items: Array<{
@@ -21,31 +27,31 @@ export interface InventoryReservedEvent {
   status: 'RESERVED';
 }
 
-export interface InventoryReservationFailedEvent {
+export interface InventoryReservationFailedEvent extends BaseDomainEvent {
   orderId: string;
   reason: string;
 }
 
-export interface PaymentCompletedEvent {
+export interface PaymentCompletedEvent extends BaseDomainEvent {
   paymentId: string;
   orderId: string;
   amount: string;
   transactionId: string;
 }
 
-export interface PaymentFailedEvent {
+export interface PaymentFailedEvent extends BaseDomainEvent {
   paymentId: string;
   orderId: string;
   reason: string;
 }
 
-export interface InventoryConfirmedEvent {
+export interface InventoryConfirmedEvent extends BaseDomainEvent {
   orderId: string;
   reservationId?: string;
   status: 'CONFIRMED';
 }
 
-export interface InventoryReleasedEvent {
+export interface InventoryReleasedEvent extends BaseDomainEvent {
   orderId: string;
   items?: Array<{
     productId: string;
@@ -55,8 +61,14 @@ export interface InventoryReleasedEvent {
   status: 'CANCELLED';
 }
 
+export interface OrderCancelledEvent extends BaseDomainEvent {
+  orderId: string;
+  reason: string;
+}
+
 export enum EventPattern {
   ORDER_CREATED = 'order.created',
+  ORDER_CANCELLED = 'order.cancelled',
   INVENTORY_RESERVED = 'inventory.reserved',
   INVENTORY_RESERVATION_FAILED = 'inventory.reservation_failed',
   INVENTORY_CONFIRMED = 'inventory.confirmed',

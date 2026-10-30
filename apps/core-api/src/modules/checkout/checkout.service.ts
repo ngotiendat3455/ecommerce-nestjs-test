@@ -12,6 +12,8 @@ import { DataSource, EntityManager } from 'typeorm';
 import { CartService } from '../cart/cart.service';
 import { CatalogClientService } from '../../shared/catalog/catalog-client.service';
 import { OrdersService } from '../orders/orders.service';
+import { OutboxEntity, OutboxStatus } from '../orders/outbox.entity';
+import { OutboxPublisherService } from '../orders/outbox-publisher.service';
 import { PaymentsService } from '../payments/payments.service';
 
 import {
@@ -30,6 +32,7 @@ export class CheckoutService {
     private readonly catalogClient: CatalogClientService,
     private readonly ordersService: OrdersService,
     private readonly paymentsService: PaymentsService,
+    private readonly outboxPublisher: OutboxPublisherService,
     @Inject('INVENTORY_SERVICE')
     private readonly inventoryClientProxy: ClientProxy,
   ) {}
@@ -89,27 +92,37 @@ export class CheckoutService {
 
       await this.cartService.clearCart(userId, manager);
 
-      this.logger.log(
-        `[RabbitMQ] Emitted ${EventPattern.ORDER_CREATED} for order ${order.id}`,
-      );
+      // TRANSACTIONAL OUTBOX PATTERN:
+      // Lưu sự kiện trực tiếp vào bảng outbox_events cùng ACID transaction với bảng orders.
+      // Triệt tiêu hoàn toàn rủi ro Dual-Write (Ghi DB thành công nhưng emit event thất bại).
+      const orderCreatedPayload: OrderCreatedEvent = {
+        orderId: order.id,
+        userId,
+        totalAmount: order.totalAmount,
+        items: order.items.map((item) => ({
+          productId: item.productId,
+          productName: item.productName,
+          unitPrice: item.unitPrice,
+          quantity: item.quantity,
+        })),
+        createdAt:
+          order.createdAt instanceof Date
+            ? order.createdAt.toISOString()
+            : new Date().toISOString(),
+      };
 
-      this.inventoryClientProxy.emit<any, OrderCreatedEvent>(
-        EventPattern.ORDER_CREATED,
-        {
-          orderId: order.id,
-          userId,
-          totalAmount: order.totalAmount,
-          items: order.items.map((item) => ({
-            productId: item.productId,
-            productName: item.productName,
-            unitPrice: item.unitPrice,
-            quantity: item.quantity,
-          })),
-          createdAt:
-            order.createdAt instanceof Date
-              ? order.createdAt.toISOString()
-              : new Date().toISOString(),
-        },
+      const outboxRecord = manager.create(OutboxEntity, {
+        aggregateType: 'ORDER',
+        aggregateId: order.id,
+        eventType: EventPattern.ORDER_CREATED,
+        payload: orderCreatedPayload,
+        status: OutboxStatus.PENDING,
+      });
+
+      await manager.save(outboxRecord);
+
+      this.logger.log(
+        `[Transactional Outbox] Stored event ${EventPattern.ORDER_CREATED} for order ${order.id} in Outbox table`,
       );
 
       const reservation = {
@@ -121,6 +134,13 @@ export class CheckoutService {
         })),
         status: 'PENDING' as const,
       };
+
+      // Kích hoạt worker xử lý ngay lập tức (không chờ chu kỳ polling tiếp theo)
+      setTimeout(() => {
+        this.outboxPublisher.publishPendingEvents().catch((err) => {
+          this.logger.warn(`Failed immediate outbox publish: ${err.message}`);
+        });
+      }, 0);
 
       return {
         order,

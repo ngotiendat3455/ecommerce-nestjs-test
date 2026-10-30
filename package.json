@@ -37,6 +37,7 @@
     "@opentelemetry/resources": "^2.11.0",
     "@opentelemetry/sdk-node": "^0.222.0",
     "@opentelemetry/semantic-conventions": "^1.43.0",
+    "kafkajs": "^2.2.4",
     "prom-client": "^15.1.3"
   }
 }

@@ -12,7 +12,11 @@ import {
   PaymentFailedEvent,
 } from '@shopsphere/contracts';
 
+import { InjectRepository } from '@nestjs/typeorm';
+import { Repository } from 'typeorm';
 import { OrdersService } from '../orders/orders.service';
+import { OutboxEntity, OutboxStatus } from '../orders/outbox.entity';
+import { OutboxPublisherService } from '../orders/outbox-publisher.service';
 import { PaymentEntity } from './payment.entity';
 import { PaymentRepository } from './payment.repository';
 
@@ -23,6 +27,9 @@ export class PaymentsService {
   constructor(
     private readonly paymentRepository: PaymentRepository,
     private readonly ordersService: OrdersService,
+    private readonly outboxPublisher: OutboxPublisherService,
+    @InjectRepository(OutboxEntity)
+    private readonly outboxRepository: Repository<OutboxEntity>,
     @Inject('INVENTORY_SERVICE')
     private readonly inventoryClient: ClientProxy,
   ) {}
@@ -71,18 +78,28 @@ export class PaymentsService {
     );
 
     this.logger.log(
-      `[RabbitMQ] Emitting ${EventPattern.PAYMENT_COMPLETED} for order ${existingPayment.order.id}`,
+      `[Outbox] Storing ${EventPattern.PAYMENT_COMPLETED} in Outbox for order ${existingPayment.order.id}`,
     );
 
-    this.inventoryClient.emit<any, PaymentCompletedEvent>(
-      EventPattern.PAYMENT_COMPLETED,
-      {
-        paymentId: payment.id,
-        orderId: existingPayment.order.id,
-        amount: payment.amount,
-        transactionId: providerTransactionId ?? 'manual-success',
-      },
-    );
+    const paymentCompletedPayload: PaymentCompletedEvent = {
+      paymentId: payment.id,
+      orderId: existingPayment.order.id,
+      amount: payment.amount,
+      transactionId: providerTransactionId ?? 'manual-success',
+    };
+
+    const outboxRecord = this.outboxRepository.create({
+      aggregateType: 'PAYMENT',
+      aggregateId: existingPayment.order.id,
+      eventType: EventPattern.PAYMENT_COMPLETED,
+      payload: paymentCompletedPayload,
+      status: OutboxStatus.PENDING,
+    });
+    await this.outboxRepository.save(outboxRecord);
+
+    setTimeout(() => {
+      this.outboxPublisher.publishPendingEvents().catch(() => {});
+    }, 0);
 
     return payment;
   }
@@ -116,17 +133,27 @@ export class PaymentsService {
     );
 
     this.logger.log(
-      `[RabbitMQ] Emitting ${EventPattern.PAYMENT_FAILED} for order ${existingPayment.order.id}`,
+      `[Outbox] Storing ${EventPattern.PAYMENT_FAILED} in Outbox for order ${existingPayment.order.id}`,
     );
 
-    this.inventoryClient.emit<any, PaymentFailedEvent>(
-      EventPattern.PAYMENT_FAILED,
-      {
-        paymentId: payment.id,
-        orderId: existingPayment.order.id,
-        reason: 'Payment failed or cancelled',
-      },
-    );
+    const paymentFailedPayload: PaymentFailedEvent = {
+      paymentId: payment.id,
+      orderId: existingPayment.order.id,
+      reason: 'Payment failed or cancelled',
+    };
+
+    const outboxRecord = this.outboxRepository.create({
+      aggregateType: 'PAYMENT',
+      aggregateId: existingPayment.order.id,
+      eventType: EventPattern.PAYMENT_FAILED,
+      payload: paymentFailedPayload,
+      status: OutboxStatus.PENDING,
+    });
+    await this.outboxRepository.save(outboxRecord);
+
+    setTimeout(() => {
+      this.outboxPublisher.publishPendingEvents().catch(() => {});
+    }, 0);
 
     return payment;
   }
