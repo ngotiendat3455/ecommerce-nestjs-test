@@ -35,6 +35,15 @@ import {
         database: config.get<string>('DB_NAME', 'shopsphere_core'),
         entities: [WorkerOrderEntity, WorkerOutboxEntity],
         synchronize: false,
+        extra: {
+          max: Number(config.get('DB_POOL_MAX', '10')),
+          min: Number(config.get('DB_POOL_MIN', '1')),
+          idleTimeoutMillis: 30_000,
+          connectionTimeoutMillis: 3_000,
+          statement_timeout: Number(
+            config.get('DB_STATEMENT_TIMEOUT_MS', '5000'),
+          ),
+        },
       }),
     }),
     BullModule.forRootAsync({

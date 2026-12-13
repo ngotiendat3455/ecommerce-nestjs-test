@@ -956,10 +956,30 @@
   resolved "https://registry.npmjs.org/@lukeed/csprng/-/csprng-1.1.0.tgz"
   integrity sha512-Z7C/xXCiGWsg0KuKsHTKJxbWhpI3Vs5GwLfOean7MGyVFGqdRgBbAjOCh6u4bbjPc/8MJ2pZmK/0DLdCbivLDA==
 
+"@msgpackr-extract/msgpackr-extract-win32-x64@3.0.7":
+  version "3.0.7"
+  resolved "https://registry.npmjs.org/@msgpackr-extract/msgpackr-extract-win32-x64/-/msgpackr-extract-win32-x64-3.0.7.tgz"
+  integrity sha512-PRBiOqK4mcR0rvm6nybO7pSOYRR2Zza0+43UK2IvbVGelzMqZViiZJmOWGuWOX678QKESO6YrHx36z43nSS6iQ==
+
 "@nestjs/axios@^12.0.0":
   version "12.0.0"
   resolved "https://registry.npmjs.org/@nestjs/axios/-/axios-12.0.0.tgz"
   integrity sha512-FvCnxS7nvJB/AbRKlXWTx07k5m13fjjTosAVeeD4QHIQIeyquJiIp+/w69NKol928Ww4btxzSRiLi3XA9CT9eA==
+
+"@nestjs/bull-shared@^11.0.5":
+  version "11.0.5"
+  resolved "https://registry.npmjs.org/@nestjs/bull-shared/-/bull-shared-11.0.5.tgz"
+  integrity sha512-QI7GHPk4oePBwszAZn/Kz5hgB79KijB1RDoo+E/BrSt33sHUrvRZXVyO0+knZleyloRYy0LT2VwsqSP/aQvg4Q==
+  dependencies:
+    tslib "2.8.1"
+
+"@nestjs/bullmq@^11.0.2":
+  version "11.0.5"
+  resolved "https://registry.npmjs.org/@nestjs/bullmq/-/bullmq-11.0.5.tgz"
+  integrity sha512-u0VGVc5aER8A+4jEYXDin2rtqIHR8sFL68RUgNDgZslvjdeb1QL4CF+Sr0v4zMXJEfaLSVD606Oq0cryNNCxHg==
+  dependencies:
+    "@nestjs/bull-shared" "^11.0.5"
+    tslib "2.8.1"
 
 "@nestjs/cli@^11.0.0":
   version "11.0.24"
@@ -985,7 +1005,7 @@
     webpack "5.106.2"
     webpack-node-externals "3.0.0"
 
-"@nestjs/common@^10.0.0 || ^11.0.0 || ^12.0.0", "@nestjs/common@^11.0.0", "@nestjs/common@^11.0.0 || ^12.0.0", "@nestjs/common@^11.0.1", "@nestjs/common@^8.0.0 || ^9.0.0 || ^10.0.0 || ^11.0.0 || ^12.0.0":
+"@nestjs/common@^10.0.0 || ^11.0.0", "@nestjs/common@^10.0.0 || ^11.0.0 || ^12.0.0", "@nestjs/common@^11.0.0", "@nestjs/common@^11.0.0 || ^12.0.0", "@nestjs/common@^11.0.1", "@nestjs/common@^7.0.0 || ^8.0.0 || ^9.0.0 || ^10.0.0 || ^11.0.0 || ^12.0.0", "@nestjs/common@^8.0.0 || ^9.0.0 || ^10.0.0 || ^11.0.0 || ^12.0.0":
   version "11.2.3"
   resolved "https://registry.npmjs.org/@nestjs/common/-/common-11.2.3.tgz"
   integrity sha512-obdauJXHfthhepbV+LpGe88OeBlR/Kw9lwjLo0Utzc//agoLXYb9DUGhPQWtm81IpBWMv+19eiwcve9MsBZwXA==
@@ -1006,7 +1026,7 @@
     dotenv-expand "13.0.0"
     es-toolkit "1.51.0"
 
-"@nestjs/core@^10.0.0 || ^11.0.0 || ^12.0.0", "@nestjs/core@^11.0.0", "@nestjs/core@^11.0.1":
+"@nestjs/core@^10.0.0 || ^11.0.0", "@nestjs/core@^10.0.0 || ^11.0.0 || ^12.0.0", "@nestjs/core@^11.0.0", "@nestjs/core@^11.0.1", "@nestjs/core@^7.0.0 || ^8.0.0 || ^9.0.0 || ^10.0.0 || ^11.0.0 || ^12.0.0":
   version "11.2.3"
   resolved "https://registry.npmjs.org/@nestjs/core/-/core-11.2.3.tgz"
   integrity sha512-vkA9/Ja0Z3hvqXErSa+HaxrfF+cNXthNFi8VPNEKVli4rMd009yExAl0gLmko/Kf8peDXr72u1RN+j9Da2ukHg==
@@ -1066,6 +1086,11 @@
   integrity sha512-7ANDWlkm8Xw4CYIhCNZhtBzANsQUKqjteA2yx/6sjqGyWhekeBKz8wgCJykm0vo+ltrg6U34dZlm2NgiRcNHPQ==
   dependencies:
     tslib "2.8.1"
+
+"@nestjs/throttler@^6.4.0":
+  version "6.8.0"
+  resolved "https://registry.npmjs.org/@nestjs/throttler/-/throttler-6.8.0.tgz"
+  integrity sha512-kApHI/Ycxu3cxz7mcEhth7eeR9+L2GGb2CKpaBU+uAWz6DF4XRK68VWXFDKDA1aVwCdOf7HjYiafvQVG+eD2Gw==
 
 "@nestjs/typeorm@^12.0.1":
   version "12.0.1"
@@ -1955,7 +1980,7 @@
   version "0.0.1"
   resolved "file:packages/common"
 
-"@shopsphere/contracts@file:D:\\AssignmentKeyloop\\ecommerce-nestjs-test\\packages\\contracts":
+"@shopsphere/contracts@*", "@shopsphere/contracts@file:D:\\AssignmentKeyloop\\ecommerce-nestjs-test\\packages\\contracts":
   version "0.0.1"
   resolved "file:packages/contracts"
 
@@ -1966,6 +1991,7 @@
     "@grpc/grpc-js" "^1.13.0"
     "@grpc/proto-loader" "^0.7.13"
     "@nestjs/axios" "^12.0.0"
+    "@nestjs/bullmq" "^11.0.2"
     "@nestjs/common" "^11.0.1"
     "@nestjs/config" "^12.0.0"
     "@nestjs/core" "^11.0.1"
@@ -1979,6 +2005,7 @@
     amqplib "^0.10.4"
     axios "^1.20.0"
     bcrypt "^6.0.0"
+    bullmq "^5.40.0"
     class-transformer "^0.5.1"
     class-validator "^0.15.1"
     passport "^0.7.0"
@@ -2015,6 +2042,23 @@
   dependencies:
     ioredis "^5.4.1"
     prom-client "^15.1.3"
+
+"@shopsphere/worker@file:D:\\AssignmentKeyloop\\ecommerce-nestjs-test\\apps\\worker":
+  version "0.0.1"
+  resolved "file:apps/worker"
+  dependencies:
+    "@nestjs/bullmq" "^11.0.2"
+    "@nestjs/common" "^11.0.1"
+    "@nestjs/config" "^12.0.0"
+    "@nestjs/core" "^11.0.1"
+    "@nestjs/typeorm" "^12.0.1"
+    "@shopsphere/contracts" "*"
+    "@shopsphere/telemetry" "*"
+    bullmq "^5.40.0"
+    pg "^8.23.0"
+    reflect-metadata "^0.2.2"
+    rxjs "^7.8.1"
+    typeorm "^1.1.1"
 
 "@sinclair/typebox@^0.34.0":
   version "0.34.52"
@@ -3022,6 +3066,18 @@ buffer@^5.5.0:
     base64-js "^1.3.1"
     ieee754 "^1.1.13"
 
+"bullmq@^3.0.0 || ^4.0.0 || ^5.0.0 || ^6.0.0", bullmq@^5.40.0:
+  version "5.81.6"
+  resolved "https://registry.npmjs.org/bullmq/-/bullmq-5.81.6.tgz"
+  integrity sha512-LkOmfh8Fer/8ZuLGiGtU0rc9h9kHNpE7s1dy40vARv/yp6VhUfLCj7vwAYYJPdTxQ/FRNXQB+47npr+MUPyg2w==
+  dependencies:
+    cron-parser "4.9.0"
+    ioredis "5.11.1"
+    msgpackr "2.0.5"
+    node-abort-controller "3.1.1"
+    semver "7.8.5"
+    tslib "2.8.1"
+
 busboy@^1.6.0:
   version "1.6.0"
   resolved "https://registry.npmjs.org/busboy/-/busboy-1.6.0.tgz"
@@ -3308,6 +3364,13 @@ create-require@^1.1.0:
   resolved "https://registry.npmjs.org/create-require/-/create-require-1.1.1.tgz"
   integrity sha512-dcKFX3jn0MpIaXjisoRvexIJVEKzaq7z2rZKxf+MSr9TkdmHmsU4m2lcLojrj/FHl8mk5VxMmYA+ftRkP/3oKQ==
 
+cron-parser@4.9.0:
+  version "4.9.0"
+  resolved "https://registry.npmjs.org/cron-parser/-/cron-parser-4.9.0.tgz"
+  integrity sha512-p0SaNjrHOnQeR8/VnfGbmg9te2kfyYSQ7Sc/j/6DtPL3JQvKxmjO9TSjNFpujqV3vEYYBvNNvXSxzyksBWAx1Q==
+  dependencies:
+    luxon "^3.2.1"
+
 cross-spawn@^7.0.3, cross-spawn@^7.0.6:
   version "7.0.6"
   resolved "https://registry.npmjs.org/cross-spawn/-/cross-spawn-7.0.6.tgz"
@@ -3371,7 +3434,7 @@ depd@^2.0.0, depd@~2.0.0:
   resolved "https://registry.npmjs.org/depd/-/depd-2.0.0.tgz"
   integrity sha512-g7nH6P6dyDioJogAAGprGpCtVImJhpPk/roCzdb3fIh61/s/nPsfR6onyMwkCAR/OlC3yBC0lESvUoQEAssIrw==
 
-detect-libc@^2.0.3:
+detect-libc@^2.0.1, detect-libc@^2.0.3:
   version "2.1.2"
   resolved "https://registry.npmjs.org/detect-libc/-/detect-libc-2.1.2.tgz"
   integrity sha512-Btj2BOOO83o3WyH59e8MgXsxEQVcarkUOpEYrubB0urwnN10yQ364rsiByU11nZlqWYZm05i/of7io4mzihBtQ==
@@ -4228,7 +4291,7 @@ inherits@^2.0.3, inherits@^2.0.4, inherits@~2.0.4:
   resolved "https://registry.npmjs.org/inherits/-/inherits-2.0.4.tgz"
   integrity sha512-k/vGaX4/Yla3WzyMCvTQOXYeIHvqOKtnqBduzTHpzpQZzAskKMhZ2K+EnBiSM9zGSoIFeMpXKxa4dYeZIQqewQ==
 
-ioredis@*, ioredis@^5.0.4, ioredis@^5.11.1, ioredis@^5.4.1:
+ioredis@*, ioredis@^5.0.4, ioredis@^5.11.1, ioredis@^5.4.1, ioredis@^5.4.2, ioredis@5.11.1:
   version "5.11.1"
   resolved "https://registry.npmjs.org/ioredis/-/ioredis-5.11.1.tgz"
   integrity sha512-ehuGcf94bQXhfagULNXrJdfnWO38v070jxSx/qE87Kjzmu2fU7ro5EFAb+OPituLqgfyuQaym5DlrNydW2sJ9A==
@@ -4967,6 +5030,11 @@ lru-cache@^5.1.1:
   dependencies:
     yallist "^3.0.2"
 
+luxon@^3.2.1:
+  version "3.7.2"
+  resolved "https://registry.npmjs.org/luxon/-/luxon-3.7.2.tgz"
+  integrity sha512-vtEhXh/gNjI9Yg1u4jX/0YVPMvxzHuGgCm6tC5kZyb08yjGWGnqAjGJvcXbqQR2P3MyMEFnRbpcdFS6PBcLqew==
+
 magic-string@0.30.17:
   version "0.30.17"
   resolved "https://registry.npmjs.org/magic-string/-/magic-string-0.30.17.tgz"
@@ -5115,6 +5183,27 @@ ms@^2.1.1, ms@^2.1.3:
   resolved "https://registry.npmjs.org/ms/-/ms-2.1.3.tgz"
   integrity sha512-6FlzubTLZG3J2a/NVCAleEhjzq5oxgHyaCU9yYXvcLsvoVaHJq/s5xXI6/XXP6tz7R9xAOtHnSO/tXtF3WRTlA==
 
+msgpackr-extract@^3.0.4:
+  version "3.0.7"
+  resolved "https://registry.npmjs.org/msgpackr-extract/-/msgpackr-extract-3.0.7.tgz"
+  integrity sha512-/dOQboWnkR1cjm88XyH/cGSivECGgyQu3814+bNUAq5wACQC8Ya/CViB9WApvWJ5Hya/JJQQmUeBFOZj8MLjGA==
+  dependencies:
+    node-gyp-build-optional-packages "5.2.2"
+  optionalDependencies:
+    "@msgpackr-extract/msgpackr-extract-darwin-arm64" "3.0.7"
+    "@msgpackr-extract/msgpackr-extract-darwin-x64" "3.0.7"
+    "@msgpackr-extract/msgpackr-extract-linux-arm" "3.0.7"
+    "@msgpackr-extract/msgpackr-extract-linux-arm64" "3.0.7"
+    "@msgpackr-extract/msgpackr-extract-linux-x64" "3.0.7"
+    "@msgpackr-extract/msgpackr-extract-win32-x64" "3.0.7"
+
+msgpackr@2.0.5:
+  version "2.0.5"
+  resolved "https://registry.npmjs.org/msgpackr/-/msgpackr-2.0.5.tgz"
+  integrity sha512-cef05H/dSYpLpqp3sj/qyZh5vhUYCalnaLO7j1yOmpsR0y/XwLVtK7r5gn+U/F7CTEfMowcGhlUQJDLcLf7jcA==
+  optionalDependencies:
+    msgpackr-extract "^3.0.4"
+
 multer@2.2.0:
   version "2.2.0"
   resolved "https://registry.npmjs.org/multer/-/multer-2.2.0.tgz"
@@ -5152,7 +5241,7 @@ neo-async@^2.6.2:
   resolved "https://registry.npmjs.org/neo-async/-/neo-async-2.6.2.tgz"
   integrity sha512-Yd3UES5mWCSqR+qNT93S3UoYUkqAZ9lLg8a7g9rimsWmYGK8cVToA4/sF3RrshdyV3sAGMXVUmpMYOw+dLpOuw==
 
-node-abort-controller@^3.0.1:
+node-abort-controller@^3.0.1, node-abort-controller@3.1.1:
   version "3.1.1"
   resolved "https://registry.npmjs.org/node-abort-controller/-/node-abort-controller-3.1.1.tgz"
   integrity sha512-AGK2yQKIjRuqnc6VkX2Xj5d+QW8xZ87pa1UK6yA6ouUyuxfHuMP6umE5QK7UmTeOAymo+Zx1Fxiuw9rVx8taHQ==
@@ -5187,6 +5276,13 @@ node-fetch@^3.3.2:
     data-uri-to-buffer "^4.0.0"
     fetch-blob "^3.1.4"
     formdata-polyfill "^4.0.10"
+
+node-gyp-build-optional-packages@5.2.2:
+  version "5.2.2"
+  resolved "https://registry.npmjs.org/node-gyp-build-optional-packages/-/node-gyp-build-optional-packages-5.2.2.tgz"
+  integrity sha512-s+w+rBWnpTMwSFbaE0UXsRlg7hU4FjekKU4eyAih5T8nJuNZT1nNsskXpxmeqSK9UzkBl6UgRlnKc8hz8IEqOw==
+  dependencies:
+    detect-libc "^2.0.1"
 
 node-gyp-build@^4.8.4:
   version "4.8.4"
@@ -5769,7 +5865,7 @@ semver@^6.3.1:
   resolved "https://registry.npmjs.org/semver/-/semver-6.3.1.tgz"
   integrity sha512-BR7VvDCVHO+q2xBEWskxS6DJE1qRnb7DxzUrogb71CWoSficBxYsiAGd+Kl0mmq/MprG9yArRkyrQxTO6XjMzA==
 
-semver@^7.3.5, semver@^7.5.3, semver@^7.5.4, semver@^7.7.2, semver@^7.7.3, semver@^7.8.5:
+semver@^7.3.5, semver@^7.5.3, semver@^7.5.4, semver@^7.7.2, semver@^7.7.3, semver@^7.8.5, semver@7.8.5:
   version "7.8.5"
   resolved "https://registry.npmjs.org/semver/-/semver-7.8.5.tgz"
   integrity sha512-Y7/KDsb8LjooZpwaqGyulO6DQlksgCncchHGk+sZIY4SBvUocMBEFH5Ur1fI4dV+Jvl0w6cjvucaIi40puRioA==

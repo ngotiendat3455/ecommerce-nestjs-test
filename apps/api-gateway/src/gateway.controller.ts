@@ -9,6 +9,7 @@ import {
   Res,
   Delete,
 } from '@nestjs/common';
+import { SkipThrottle, Throttle } from '@nestjs/throttler';
 
 import { GatewayService, ProxyResult } from './gateway.service';
 import type {
@@ -25,11 +26,13 @@ import type {
 export class GatewayController {
   constructor(private readonly gatewayService: GatewayService) {}
 
+  @SkipThrottle()
   @Get('health')
   health() {
     return { status: 'ok', service: 'api-gateway' };
   }
 
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
   @Post('auth/register')
   register(@Body() body: RegisterRequest, @Res() response: any) {
     return this.proxy(
@@ -38,6 +41,7 @@ export class GatewayController {
     );
   }
 
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
   @Post('auth/login')
   login(@Body() body: LoginRequest, @Res() response: any) {
     return this.proxy(

@@ -81,6 +81,44 @@ export class IdempotencyInterceptor implements NestInterceptor {
     return null;
   }
 
+  private async tryAcquireProcessingLock(
+    key: string,
+    ttlSeconds: number,
+  ): Promise<boolean> {
+    const record: IdempotencyRecord = {
+      state: 'PROCESSING',
+      createdAt: Date.now(),
+    };
+
+    if (this.client && this.client.status === 'ready') {
+      try {
+        // Atomic Redis SET key value EX ttl NX: only ONE concurrent request can win the lock
+        const res = await this.client.set(
+          key,
+          JSON.stringify(record),
+          'EX',
+          ttlSeconds,
+          'NX',
+        );
+        return res === 'OK';
+      } catch (e: any) {
+        this.logger.warn(`Redis SET NX failed (${key}): ${e.message}`);
+      }
+    }
+
+    const now = Date.now();
+    const existing = this.inMemoryFallback.get(key);
+    if (existing && now <= existing.expiresAt) {
+      return false;
+    }
+
+    this.inMemoryFallback.set(key, {
+      record,
+      expiresAt: now + ttlSeconds * 1000,
+    });
+    return true;
+  }
+
   private async setRecord(
     key: string,
     record: IdempotencyRecord,
@@ -127,55 +165,47 @@ export class IdempotencyInterceptor implements NestInterceptor {
 
     const cacheKey = `idempotency:${idempotencyKey.trim()}`;
 
-    return from(this.getRecord(cacheKey)).pipe(
-      switchMap((cached) => {
-        if (cached) {
-          if (cached.state === 'PROCESSING') {
-            throw new ConflictException(
-              'A request with this Idempotency-Key is currently being processed. Please retry shortly.',
-            );
-          }
-          if (cached.state === 'COMPLETED') {
-            this.logger.debug(
-              `[Idempotency HIT] Returning cached response for key: ${idempotencyKey}`,
-            );
-            if (res?.setHeader) {
-              res.setHeader('X-Idempotent-Replayed', 'true');
-            }
-            return of(cached.response);
-          }
+    // Atomic acquire first (SET NX) to eliminate GET-then-SET concurrency race condition
+    return from(this.tryAcquireProcessingLock(cacheKey, 60)).pipe(
+      switchMap((acquired) => {
+        if (!acquired) {
+          return from(this.getRecord(cacheKey)).pipe(
+            switchMap((cached) => {
+              if (cached?.state === 'COMPLETED') {
+                this.logger.debug(
+                  `[Idempotency HIT] Returning cached response for key: ${idempotencyKey}`,
+                );
+                if (res?.setHeader) {
+                  res.setHeader('X-Idempotent-Replayed', 'true');
+                }
+                return of(cached.response);
+              }
+              throw new ConflictException(
+                'A request with this Idempotency-Key is currently being processed. Please retry shortly.',
+              );
+            }),
+          );
         }
 
-        // Lock key with PROCESSING status (TTL 60s)
-        return from(
-          this.setRecord(
-            cacheKey,
-            { state: 'PROCESSING', createdAt: Date.now() },
-            60,
-          ),
-        ).pipe(
-          switchMap(() =>
-            next.handle().pipe(
-              tap(async (response) => {
-                // Cache completed response for 24 hours (86400s)
-                await this.setRecord(
-                  cacheKey,
-                  {
-                    state: 'COMPLETED',
-                    response,
-                    createdAt: Date.now(),
-                  },
-                  86400,
-                );
-              }),
-              catchError((err) => {
-                // On failure, release lock so client can safely retry
-                return from(this.deleteRecord(cacheKey)).pipe(
-                  switchMap(() => throwError(() => err)),
-                );
-              }),
-            ),
-          ),
+        return next.handle().pipe(
+          tap(async (response) => {
+            // Cache completed response for 24 hours (86400s)
+            await this.setRecord(
+              cacheKey,
+              {
+                state: 'COMPLETED',
+                response,
+                createdAt: Date.now(),
+              },
+              86400,
+            );
+          }),
+          catchError((err) => {
+            // On failure, release lock so client can safely retry
+            return from(this.deleteRecord(cacheKey)).pipe(
+              switchMap(() => throwError(() => err)),
+            );
+          }),
         );
       }),
     );
