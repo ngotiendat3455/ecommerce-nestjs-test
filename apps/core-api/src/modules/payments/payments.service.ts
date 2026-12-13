@@ -15,6 +15,7 @@ import {
 } from '@shopsphere/contracts';
 
 import { OrderEntity } from '../orders/order.entity';
+import { OrderExpirationProducer } from '../orders/order-expiration.producer';
 import { OrdersService } from '../orders/orders.service';
 import { OutboxEntity, OutboxStatus } from '../orders/outbox.entity';
 import { OutboxPublisherService } from '../orders/outbox-publisher.service';
@@ -30,6 +31,7 @@ export class PaymentsService {
     private readonly paymentRepository: PaymentRepository,
     private readonly ordersService: OrdersService,
     private readonly outboxPublisher: OutboxPublisherService,
+    private readonly orderExpirationProducer: OrderExpirationProducer,
   ) {}
 
   async createPendingPayment(
@@ -135,11 +137,16 @@ export class PaymentsService {
       ? await run(externalManager)
       : await this.dataSource.transaction(run);
 
-    // Trigger immediate publish ONLY AFTER transaction commits
+    // Trigger immediate publish & cancel pending 5m expiration job AFTER tx commits
     setTimeout(() => {
       this.outboxPublisher.publishPendingEvents().catch((err) => {
         this.logger.warn(`Immediate outbox publish failed: ${err?.message}`);
       });
+      if (result.order?.id) {
+        this.orderExpirationProducer
+          .cancelExpiration(result.order.id)
+          .catch(() => {});
+      }
     }, 0);
 
     return result;
@@ -236,6 +243,11 @@ export class PaymentsService {
       this.outboxPublisher.publishPendingEvents().catch((err) => {
         this.logger.warn(`Immediate outbox publish failed: ${err?.message}`);
       });
+      if (result.order?.id) {
+        this.orderExpirationProducer
+          .cancelExpiration(result.order.id)
+          .catch(() => {});
+      }
     }, 0);
 
     return result;

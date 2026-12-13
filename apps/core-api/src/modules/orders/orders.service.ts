@@ -98,12 +98,14 @@ export class OrdersService {
     allowedFromStatuses: OrderStatus[],
     targetStatus: OrderStatus,
     manager?: EntityManager,
+    options?: { expiresAt?: Date | null },
   ): Promise<boolean> {
     const result = await this.orderRepository.transitionStatusWithLock(
       orderId,
       allowedFromStatuses,
       targetStatus,
       manager,
+      options,
     );
 
     if (!result.order) {

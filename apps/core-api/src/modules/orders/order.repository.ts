@@ -108,6 +108,7 @@ export class OrderRepository {
     allowedFromStatuses: OrderStatus[],
     targetStatus: OrderStatus,
     externalManager?: EntityManager,
+    options?: { expiresAt?: Date | null },
   ): Promise<{
     transitioned: boolean;
     previousStatus: string | null;
@@ -135,6 +136,9 @@ export class OrderRepository {
       }
 
       locked.status = targetStatus;
+      if (options && 'expiresAt' in options) {
+        locked.expiresAt = options.expiresAt ?? null;
+      }
       const saved = await repo.save(locked);
       return { transitioned: true, previousStatus, order: saved };
     };

@@ -8,24 +8,36 @@ import type {
   InventoryConfirmedEvent,
   InventoryReleasedEvent,
 } from '@shopsphere/contracts';
+import { OrderExpirationProducer } from './order-expiration.producer';
 import { OrdersService } from './orders.service';
 
 @Controller()
 export class OrdersSagaController {
   private readonly logger = new Logger(OrdersSagaController.name);
 
-  constructor(private readonly ordersService: OrdersService) {}
+  constructor(
+    private readonly ordersService: OrdersService,
+    private readonly orderExpirationProducer: OrderExpirationProducer,
+  ) {}
 
   @SubscribeEvent(EventPattern.INVENTORY_RESERVED)
   async handleInventoryReserved(data: InventoryReservedEvent) {
     this.logger.log(
       `Saga [InventoryReserved]: Stock reserved for order ${data.orderId}`,
     );
-    await this.ordersService.transitionOrderStatus(
+    const expiresAt = new Date(
+      Date.now() + this.orderExpirationProducer.getExpirationTtlMs(),
+    );
+    const transitioned = await this.ordersService.transitionOrderStatus(
       data.orderId,
       [OrderStatus.PENDING_INVENTORY, OrderStatus.PENDING],
       OrderStatus.AWAITING_PAYMENT,
+      undefined,
+      { expiresAt },
     );
+    if (transitioned) {
+      await this.orderExpirationProducer.scheduleExpiration(data.orderId);
+    }
     recordSagaEvent(EventPattern.INVENTORY_RESERVED, 'SUCCESS');
   }
 
