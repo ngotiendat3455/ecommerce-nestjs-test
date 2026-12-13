@@ -1,18 +1,13 @@
 import {
   Body,
   Controller,
-  Inject,
   Logger,
-  OnModuleDestroy,
-  OnModuleInit,
   Param,
   ParseUUIDPipe,
   Post,
   Put,
 } from '@nestjs/common';
 import {
-  ClientKafka,
-  ClientProxy,
   EventPattern as SubscribeEvent,
   GrpcMethod,
 } from '@nestjs/microservices';
@@ -24,39 +19,34 @@ import {
 } from '@shopsphere/contracts';
 import type {
   OrderCreatedEvent,
+  OrderExpiredEvent,
   PaymentCompletedEvent,
   PaymentFailedEvent,
-  InventoryReservedEvent,
   InventoryReservationFailedEvent,
-  InventoryConfirmedEvent,
-  InventoryReleasedEvent,
 } from '@shopsphere/contracts';
 
 import { ReserveInventoryDto } from './dto/reserve-inventory.dto';
 import { SetStockDto } from './dto/set-stock.dto';
+import { InventoryOutboxPublisherService } from './inventory-outbox-publisher.service';
 import { InventoryService } from './inventory.service';
 
 @Controller('inventory')
-export class InventoryController implements OnModuleInit, OnModuleDestroy {
+export class InventoryController {
   private readonly logger = new Logger(InventoryController.name);
 
   constructor(
     private readonly inventoryService: InventoryService,
-    @Inject('CORE_SERVICE') private readonly coreClient: ClientProxy,
+    private readonly outboxPublisher: InventoryOutboxPublisherService,
   ) {}
 
-  async onModuleInit() {
-    this.logger.log('[Kafka] Connecting CORE_SERVICE ClientProxy to Redpanda/Kafka...');
-    try {
-      await this.coreClient.connect();
-      this.logger.log('[Kafka] CORE_SERVICE ClientProxy connected successfully to Redpanda');
-    } catch (e: any) {
-      this.logger.warn(`[Kafka] CORE_SERVICE ClientProxy connection error: ${e.message}`);
-    }
-  }
-
-  async onModuleDestroy() {
-    await this.coreClient.close();
+  private triggerOutboxFlush(): void {
+    setTimeout(() => {
+      this.outboxPublisher.publishPendingEvents().catch((err) => {
+        this.logger.warn(
+          `Immediate inventory outbox publish failed: ${err?.message}`,
+        );
+      });
+    }, 0);
   }
 
   @GrpcMethod('InventoryService', 'Reserve')
@@ -70,36 +60,21 @@ export class InventoryController implements OnModuleInit, OnModuleDestroy {
       `[Kafka] Received ${EventPattern.ORDER_CREATED} for order ${data.orderId}`,
     );
     try {
-      const reservation = await this.inventoryService.reserve({
-        idempotencyKey: data.orderId,
-        items: data.items.map((item) => ({
-          productId: item.productId,
-          quantity: item.quantity,
-        })),
-      });
-
-      this.logger.log(
-        `[Kafka] Stock reserved. Emitting ${EventPattern.INVENTORY_RESERVED} to Redpanda for order ${data.orderId}`,
-      );
-      const reservedEvent: InventoryReservedEvent = createDomainEvent(
-        'inventory-service',
+      await this.inventoryService.reserve(
         {
-          reservationId: reservation.id,
-          orderId: data.orderId,
+          idempotencyKey: data.orderId,
           items: data.items.map((item) => ({
             productId: item.productId,
             quantity: item.quantity,
           })),
-          status: ReservationStatus.RESERVED,
         },
-        { correlationId: data.correlationId ?? data.orderId },
+        {
+          emitOutboxEvent: true,
+          correlationId: data.correlationId ?? data.orderId,
+        },
       );
 
-      this.coreClient.emit<any, InventoryReservedEvent>(
-        EventPattern.INVENTORY_RESERVED,
-        reservedEvent,
-      );
-
+      this.triggerOutboxFlush();
       recordSagaEvent(EventPattern.ORDER_CREATED, 'SUCCESS');
     } catch (error: any) {
       this.logger.warn(
@@ -114,11 +89,13 @@ export class InventoryController implements OnModuleInit, OnModuleDestroy {
         { correlationId: data.correlationId ?? data.orderId },
       );
 
-      this.coreClient.emit<any, InventoryReservationFailedEvent>(
+      await this.inventoryService.enqueueOutboxEvent(
+        data.orderId,
         EventPattern.INVENTORY_RESERVATION_FAILED,
         failedEvent,
       );
 
+      this.triggerOutboxFlush();
       recordSagaEvent(EventPattern.ORDER_CREATED, 'FAILED');
     }
   }
@@ -128,26 +105,11 @@ export class InventoryController implements OnModuleInit, OnModuleDestroy {
     this.logger.log(
       `[Kafka] Received ${EventPattern.PAYMENT_COMPLETED} for order ${data.orderId}. Confirming inventory...`,
     );
-    const reservation = await this.inventoryService.confirm(data.orderId);
-    if (reservation) {
-      this.logger.log(
-        `[Kafka] Emitting ${EventPattern.INVENTORY_CONFIRMED} to Redpanda for order ${data.orderId}`,
-      );
-      const confirmedEvent: InventoryConfirmedEvent = createDomainEvent(
-        'inventory-service',
-        {
-          orderId: data.orderId,
-          reservationId: reservation.id,
-          status: ReservationStatus.CONFIRMED,
-        },
-        { correlationId: data.correlationId ?? data.orderId },
-      );
-
-      this.coreClient.emit<any, InventoryConfirmedEvent>(
-        EventPattern.INVENTORY_CONFIRMED,
-        confirmedEvent,
-      );
-    }
+    await this.inventoryService.confirm(data.orderId, {
+      emitOutboxEvent: true,
+      correlationId: data.correlationId ?? data.orderId,
+    });
+    this.triggerOutboxFlush();
     recordSagaEvent(EventPattern.PAYMENT_COMPLETED, 'SUCCESS');
   }
 
@@ -156,30 +118,35 @@ export class InventoryController implements OnModuleInit, OnModuleDestroy {
     this.logger.log(
       `[Kafka] Received ${EventPattern.PAYMENT_FAILED} for order ${data.orderId}. Releasing inventory...`,
     );
-    const reservation = await this.inventoryService.release(
+    await this.inventoryService.release(
       data.orderId,
       data.reason,
+      {
+        emitOutboxEvent: true,
+        correlationId: data.correlationId ?? data.orderId,
+      },
+      ReservationStatus.CANCELLED,
     );
-    if (reservation) {
-      this.logger.log(
-        `[Kafka] Emitting Compensating Event ${EventPattern.INVENTORY_RELEASED} to Redpanda for order ${data.orderId}`,
-      );
-      const releasedEvent: InventoryReleasedEvent = createDomainEvent(
-        'inventory-service',
-        {
-          orderId: data.orderId,
-          reason: data.reason,
-          status: ReservationStatus.CANCELLED,
-        },
-        { correlationId: data.correlationId ?? data.orderId },
-      );
-
-      this.coreClient.emit<any, InventoryReleasedEvent>(
-        EventPattern.INVENTORY_RELEASED,
-        releasedEvent,
-      );
-    }
+    this.triggerOutboxFlush();
     recordSagaEvent(EventPattern.PAYMENT_FAILED, 'SUCCESS');
+  }
+
+  @SubscribeEvent(EventPattern.ORDER_EXPIRED)
+  async handleOrderExpired(data: OrderExpiredEvent) {
+    this.logger.log(
+      `[Kafka] Received ${EventPattern.ORDER_EXPIRED} for order ${data.orderId}. Releasing expired reservation...`,
+    );
+    await this.inventoryService.release(
+      data.orderId,
+      data.reason,
+      {
+        emitOutboxEvent: true,
+        correlationId: data.correlationId ?? data.orderId,
+      },
+      ReservationStatus.EXPIRED,
+    );
+    this.triggerOutboxFlush();
+    recordSagaEvent(EventPattern.ORDER_EXPIRED, 'SUCCESS');
   }
 
   @Post('reservations')

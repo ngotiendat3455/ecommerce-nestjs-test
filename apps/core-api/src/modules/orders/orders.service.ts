@@ -1,4 +1,5 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { Injectable, Logger, NotFoundException } from '@nestjs/common';
+import { OrderStatus } from '@shopsphere/contracts';
 import { EntityManager } from 'typeorm';
 
 import { OrderEntity } from './order.entity';
@@ -6,6 +7,8 @@ import { OrderRepository } from './order.repository';
 
 @Injectable()
 export class OrdersService {
+  private readonly logger = new Logger(OrdersService.name);
+
   constructor(private readonly orderRepository: OrderRepository) {}
 
   async getOrders(
@@ -88,5 +91,44 @@ export class OrdersService {
     }
 
     return updatedOrder;
+  }
+
+  async transitionOrderStatus(
+    orderId: string,
+    allowedFromStatuses: OrderStatus[],
+    targetStatus: OrderStatus,
+    manager?: EntityManager,
+  ): Promise<boolean> {
+    const result = await this.orderRepository.transitionStatusWithLock(
+      orderId,
+      allowedFromStatuses,
+      targetStatus,
+      manager,
+    );
+
+    if (!result.order) {
+      this.logger.warn(
+        `[OrderStateMachine] Order ${orderId} not found when transitioning to ${targetStatus}`,
+      );
+      return false;
+    }
+
+    if (!result.transitioned) {
+      if (result.previousStatus === targetStatus) {
+        this.logger.debug(
+          `[OrderStateMachine] Order ${orderId} already in ${targetStatus} (idempotent skip)`,
+        );
+      } else {
+        this.logger.warn(
+          `[OrderStateMachine] Blocked invalid transition for order ${orderId}: ${result.previousStatus} -> ${targetStatus}`,
+        );
+      }
+      return false;
+    }
+
+    this.logger.log(
+      `[OrderStateMachine] Order ${orderId} transitioned: ${result.previousStatus} -> ${targetStatus}`,
+    );
+    return true;
   }
 }

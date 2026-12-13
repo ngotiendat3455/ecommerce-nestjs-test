@@ -1,20 +1,20 @@
 import {
-  Inject,
+  ConflictException,
   Injectable,
   Logger,
   NotFoundException,
 } from '@nestjs/common';
-import { ClientProxy } from '@nestjs/microservices';
-import { EntityManager } from 'typeorm';
+import { DataSource, EntityManager } from 'typeorm';
 import {
   createDomainEvent,
   EventPattern,
+  OrderStatus,
   PaymentCompletedEvent,
   PaymentFailedEvent,
+  PaymentStatus,
 } from '@shopsphere/contracts';
 
-import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { OrderEntity } from '../orders/order.entity';
 import { OrdersService } from '../orders/orders.service';
 import { OutboxEntity, OutboxStatus } from '../orders/outbox.entity';
 import { OutboxPublisherService } from '../orders/outbox-publisher.service';
@@ -26,13 +26,10 @@ export class PaymentsService {
   private readonly logger = new Logger(PaymentsService.name);
 
   constructor(
+    private readonly dataSource: DataSource,
     private readonly paymentRepository: PaymentRepository,
     private readonly ordersService: OrdersService,
     private readonly outboxPublisher: OutboxPublisherService,
-    @InjectRepository(OutboxEntity)
-    private readonly outboxRepository: Repository<OutboxEntity>,
-    @Inject('INVENTORY_SERVICE')
-    private readonly inventoryClient: ClientProxy,
   ) {}
 
   async createPendingPayment(
@@ -43,7 +40,7 @@ export class PaymentsService {
     return this.paymentRepository.createPayment(
       orderId,
       amount,
-      'PENDING',
+      PaymentStatus.PENDING,
       'INTERNAL',
       manager,
     );
@@ -53,118 +50,195 @@ export class PaymentsService {
     userId: string,
     paymentId: string,
     providerTransactionId?: string,
-    manager?: EntityManager,
+    externalManager?: EntityManager,
   ): Promise<PaymentEntity> {
-    const existingPayment = await this.getOwnedPayment(
-      userId,
-      paymentId,
-      manager,
-    );
-    const payment = await this.paymentRepository.updateStatus(
-      paymentId,
-      'SUCCESS',
-      providerTransactionId,
-      manager,
-    );
+    const run = async (manager: EntityManager): Promise<PaymentEntity> => {
+      const existingPayment = await this.getOwnedPayment(
+        userId,
+        paymentId,
+        manager,
+      );
 
-    if (!payment) {
-      throw new NotFoundException('Payment not found');
-    }
+      // Lock the parent Order row to guard against concurrent payment / expiration / cancellation
+      const orderRepo = manager.getRepository(OrderEntity);
+      const lockedOrder = await orderRepo
+        .createQueryBuilder('order')
+        .setLock('pessimistic_write')
+        .where('order.id = :orderId', { orderId: existingPayment.order.id })
+        .getOne();
 
-    await this.ordersService.updateStatus(
-      userId,
-      existingPayment.order.id,
-      'PAID',
-      manager,
-    );
+      if (!lockedOrder) {
+        throw new NotFoundException('Order not found');
+      }
 
-    this.logger.log(
-      `[Outbox] Storing ${EventPattern.PAYMENT_COMPLETED} in Outbox for order ${existingPayment.order.id}`,
-    );
+      if (existingPayment.status === PaymentStatus.SUCCESS) {
+        return existingPayment;
+      }
 
-    const paymentCompletedPayload: PaymentCompletedEvent = createDomainEvent(
-      'core-api',
-      {
-        paymentId: payment.id,
-        orderId: existingPayment.order.id,
-        amount: payment.amount,
-        transactionId: providerTransactionId ?? 'manual-success',
-      },
-      { correlationId: existingPayment.order.id },
-    );
+      const payableStatuses: string[] = [
+        OrderStatus.AWAITING_PAYMENT,
+        OrderStatus.PENDING,
+      ];
+      if (!payableStatuses.includes(lockedOrder.status)) {
+        throw new ConflictException(
+          `Order ${lockedOrder.id} cannot be paid in status ${lockedOrder.status}`,
+        );
+      }
 
-    const outboxRecord = this.outboxRepository.create({
-      aggregateType: 'PAYMENT',
-      aggregateId: existingPayment.order.id,
-      eventType: EventPattern.PAYMENT_COMPLETED,
-      payload: paymentCompletedPayload,
-      status: OutboxStatus.PENDING,
-    });
-    await this.outboxRepository.save(outboxRecord);
+      const payment = await this.paymentRepository.updateStatus(
+        paymentId,
+        PaymentStatus.SUCCESS,
+        providerTransactionId,
+        manager,
+      );
 
+      if (!payment) {
+        throw new NotFoundException('Payment not found');
+      }
+
+      await this.ordersService.updateOrderStatus(
+        lockedOrder.id,
+        OrderStatus.PAID,
+        manager,
+      );
+
+      const paymentCompletedPayload: PaymentCompletedEvent = createDomainEvent(
+        'core-api',
+        {
+          paymentId: payment.id,
+          orderId: lockedOrder.id,
+          amount: payment.amount,
+          transactionId: providerTransactionId ?? 'manual-success',
+        },
+        { correlationId: lockedOrder.id },
+      );
+
+      // Save Outbox row INSIDE the exact same ACID transaction (using manager)
+      const outboxRepo = manager.getRepository(OutboxEntity);
+      const outboxRecord = outboxRepo.create({
+        aggregateType: 'PAYMENT',
+        aggregateId: lockedOrder.id,
+        eventType: EventPattern.PAYMENT_COMPLETED,
+        payload: paymentCompletedPayload,
+        status: OutboxStatus.PENDING,
+      });
+      await outboxRepo.save(outboxRecord);
+
+      this.logger.log(
+        `[Transactional Outbox] Stored ${EventPattern.PAYMENT_COMPLETED} for order ${lockedOrder.id} inside ACID tx`,
+      );
+
+      return payment;
+    };
+
+    const result = externalManager
+      ? await run(externalManager)
+      : await this.dataSource.transaction(run);
+
+    // Trigger immediate publish ONLY AFTER transaction commits
     setTimeout(() => {
-      this.outboxPublisher.publishPendingEvents().catch(() => {});
+      this.outboxPublisher.publishPendingEvents().catch((err) => {
+        this.logger.warn(`Immediate outbox publish failed: ${err?.message}`);
+      });
     }, 0);
 
-    return payment;
+    return result;
   }
 
   async markFailed(
     userId: string,
     paymentId: string,
-    manager?: EntityManager,
+    externalManager?: EntityManager,
   ): Promise<PaymentEntity> {
-    const existingPayment = await this.getOwnedPayment(
-      userId,
-      paymentId,
-      manager,
-    );
-    const payment = await this.paymentRepository.updateStatus(
-      paymentId,
-      'FAILED',
-      undefined,
-      manager,
-    );
+    const run = async (manager: EntityManager): Promise<PaymentEntity> => {
+      const existingPayment = await this.getOwnedPayment(
+        userId,
+        paymentId,
+        manager,
+      );
 
-    if (!payment) {
-      throw new NotFoundException('Payment not found');
-    }
+      const orderRepo = manager.getRepository(OrderEntity);
+      const lockedOrder = await orderRepo
+        .createQueryBuilder('order')
+        .setLock('pessimistic_write')
+        .where('order.id = :orderId', { orderId: existingPayment.order.id })
+        .getOne();
 
-    await this.ordersService.updateStatus(
-      userId,
-      existingPayment.order.id,
-      'PAYMENT_FAILED',
-      manager,
-    );
+      if (!lockedOrder) {
+        throw new NotFoundException('Order not found');
+      }
 
-    this.logger.log(
-      `[Outbox] Storing ${EventPattern.PAYMENT_FAILED} in Outbox for order ${existingPayment.order.id}`,
-    );
+      if (existingPayment.status === PaymentStatus.FAILED) {
+        return existingPayment;
+      }
 
-    const paymentFailedPayload: PaymentFailedEvent = createDomainEvent(
-      'core-api',
-      {
-        paymentId: payment.id,
-        orderId: existingPayment.order.id,
-        reason: 'Payment failed or cancelled',
-      },
-      { correlationId: existingPayment.order.id },
-    );
+      const failableStatuses: string[] = [
+        OrderStatus.AWAITING_PAYMENT,
+        OrderStatus.PENDING,
+        OrderStatus.PENDING_INVENTORY,
+      ];
+      if (!failableStatuses.includes(lockedOrder.status)) {
+        throw new ConflictException(
+          `Order ${lockedOrder.id} cannot be marked failed in status ${lockedOrder.status}`,
+        );
+      }
 
-    const outboxRecord = this.outboxRepository.create({
-      aggregateType: 'PAYMENT',
-      aggregateId: existingPayment.order.id,
-      eventType: EventPattern.PAYMENT_FAILED,
-      payload: paymentFailedPayload,
-      status: OutboxStatus.PENDING,
-    });
-    await this.outboxRepository.save(outboxRecord);
+      const payment = await this.paymentRepository.updateStatus(
+        paymentId,
+        PaymentStatus.FAILED,
+        undefined,
+        manager,
+      );
+
+      if (!payment) {
+        throw new NotFoundException('Payment not found');
+      }
+
+      await this.ordersService.updateOrderStatus(
+        lockedOrder.id,
+        OrderStatus.PAYMENT_FAILED,
+        manager,
+      );
+
+      const paymentFailedPayload: PaymentFailedEvent = createDomainEvent(
+        'core-api',
+        {
+          paymentId: payment.id,
+          orderId: lockedOrder.id,
+          reason: 'Payment failed or cancelled',
+        },
+        { correlationId: lockedOrder.id },
+      );
+
+      // Save Outbox row INSIDE the exact same ACID transaction (using manager)
+      const outboxRepo = manager.getRepository(OutboxEntity);
+      const outboxRecord = outboxRepo.create({
+        aggregateType: 'PAYMENT',
+        aggregateId: lockedOrder.id,
+        eventType: EventPattern.PAYMENT_FAILED,
+        payload: paymentFailedPayload,
+        status: OutboxStatus.PENDING,
+      });
+      await outboxRepo.save(outboxRecord);
+
+      this.logger.log(
+        `[Transactional Outbox] Stored ${EventPattern.PAYMENT_FAILED} for order ${lockedOrder.id} inside ACID tx`,
+      );
+
+      return payment;
+    };
+
+    const result = externalManager
+      ? await run(externalManager)
+      : await this.dataSource.transaction(run);
 
     setTimeout(() => {
-      this.outboxPublisher.publishPendingEvents().catch(() => {});
+      this.outboxPublisher.publishPendingEvents().catch((err) => {
+        this.logger.warn(`Immediate outbox publish failed: ${err?.message}`);
+      });
     }, 0);
 
-    return payment;
+    return result;
   }
 
   private async getOwnedPayment(

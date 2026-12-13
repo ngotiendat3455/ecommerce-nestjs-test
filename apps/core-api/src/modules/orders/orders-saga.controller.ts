@@ -1,7 +1,7 @@
 import { Controller, Logger } from '@nestjs/common';
 import { EventPattern as SubscribeEvent } from '@nestjs/microservices';
 import { recordSagaEvent } from '@shopsphere/telemetry';
-import { EventPattern } from '@shopsphere/contracts';
+import { EventPattern, OrderStatus } from '@shopsphere/contracts';
 import type {
   InventoryReservedEvent,
   InventoryReservationFailedEvent,
@@ -21,6 +21,11 @@ export class OrdersSagaController {
     this.logger.log(
       `Saga [InventoryReserved]: Stock reserved for order ${data.orderId}`,
     );
+    await this.ordersService.transitionOrderStatus(
+      data.orderId,
+      [OrderStatus.PENDING_INVENTORY, OrderStatus.PENDING],
+      OrderStatus.AWAITING_PAYMENT,
+    );
     recordSagaEvent(EventPattern.INVENTORY_RESERVED, 'SUCCESS');
   }
 
@@ -31,7 +36,11 @@ export class OrdersSagaController {
     this.logger.warn(
       `Saga [InventoryReservationFailed]: Cancelling order ${data.orderId}. Reason: ${data.reason}`,
     );
-    await this.ordersService.updateOrderStatus(data.orderId, 'CANCELLED');
+    await this.ordersService.transitionOrderStatus(
+      data.orderId,
+      [OrderStatus.PENDING_INVENTORY, OrderStatus.PENDING],
+      OrderStatus.CANCELLED,
+    );
     recordSagaEvent(EventPattern.INVENTORY_RESERVATION_FAILED, 'FAILED');
   }
 
@@ -39,6 +48,11 @@ export class OrdersSagaController {
   async handleInventoryConfirmed(data: InventoryConfirmedEvent) {
     this.logger.log(
       `Saga [InventoryConfirmed]: Inventory committed for order ${data.orderId}`,
+    );
+    await this.ordersService.transitionOrderStatus(
+      data.orderId,
+      [OrderStatus.PAID],
+      OrderStatus.CONFIRMED,
     );
     recordSagaEvent(EventPattern.INVENTORY_CONFIRMED, 'SUCCESS');
   }
@@ -48,7 +62,11 @@ export class OrdersSagaController {
     this.logger.log(
       `Saga [InventoryReleased]: Inventory returned to stock for order ${data.orderId}`,
     );
+    await this.ordersService.transitionOrderStatus(
+      data.orderId,
+      [OrderStatus.PAYMENT_FAILED, OrderStatus.EXPIRED],
+      OrderStatus.CANCELLED,
+    );
     recordSagaEvent(EventPattern.INVENTORY_RELEASED, 'SUCCESS');
   }
 }
-
