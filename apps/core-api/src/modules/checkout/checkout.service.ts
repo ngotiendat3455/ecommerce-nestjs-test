@@ -25,6 +25,7 @@ import {
   PaymentStatus,
   ReservationStatus,
 } from '@shopsphere/contracts';
+import { getActiveTraceparent } from '@shopsphere/telemetry';
 
 @Injectable()
 export class CheckoutService {
@@ -139,7 +140,10 @@ export class CheckoutService {
             })),
             createdAt: orderCreatedAt,
           },
-          { correlationId: order.id },
+          {
+            correlationId: order.id,
+            traceparent: getActiveTraceparent(),
+          },
         );
 
         const outboxRecord = manager.create(OutboxEntity, {

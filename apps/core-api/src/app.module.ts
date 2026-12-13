@@ -5,6 +5,7 @@ import { resolve } from 'node:path';
 
 import { AppController } from './app.controller';
 import { AppService } from './app.service';
+import { HealthController } from './health.controller';
 import { AuthModule } from './modules/auth/auth.module';
 import { CartModule } from './modules/cart/cart.module';
 import { CheckoutModule } from './modules/checkout/checkout.module';
@@ -53,7 +54,7 @@ import { MessagingModule } from './shared/messaging/messaging.module';
     OrdersModule,
     PaymentsModule,
   ],
-  controllers: [AppController],
+  controllers: [AppController, HealthController],
   providers: [AppService],
 })
 export class AppModule {}

@@ -11,7 +11,11 @@ import {
   EventPattern as SubscribeEvent,
   GrpcMethod,
 } from '@nestjs/microservices';
-import { recordSagaEvent } from '@shopsphere/telemetry';
+import {
+  getActiveTraceparent,
+  recordSagaEvent,
+  runWithTraceparent,
+} from '@shopsphere/telemetry';
 import {
   createDomainEvent,
   EventPattern,
@@ -56,97 +60,132 @@ export class InventoryController {
 
   @SubscribeEvent(EventPattern.ORDER_CREATED)
   async handleOrderCreated(data: OrderCreatedEvent) {
-    this.logger.log(
-      `[Kafka] Received ${EventPattern.ORDER_CREATED} for order ${data.orderId}`,
+    await runWithTraceparent(
+      data.traceparent,
+      `inventory.consume:${EventPattern.ORDER_CREATED}`,
+      async () => {
+        this.logger.log(
+          `[Kafka] Received ${EventPattern.ORDER_CREATED} for order ${data.orderId}`,
+        );
+        try {
+          await this.inventoryService.reserve(
+            {
+              idempotencyKey: data.orderId,
+              items: data.items.map((item) => ({
+                productId: item.productId,
+                quantity: item.quantity,
+              })),
+            },
+            {
+              emitOutboxEvent: true,
+              correlationId: data.correlationId ?? data.orderId,
+              traceparent: getActiveTraceparent() ?? data.traceparent,
+            },
+          );
+
+          this.triggerOutboxFlush();
+          recordSagaEvent(EventPattern.ORDER_CREATED, 'SUCCESS');
+        } catch (error: any) {
+          this.logger.warn(
+            `[Kafka] Reservation failed for order ${data.orderId}: ${error?.message}`,
+          );
+          const failedEvent: InventoryReservationFailedEvent = createDomainEvent(
+            'inventory-service',
+            {
+              orderId: data.orderId,
+              reason: error?.message ?? 'Insufficient inventory',
+            },
+            {
+              correlationId: data.correlationId ?? data.orderId,
+              traceparent: getActiveTraceparent() ?? data.traceparent,
+            },
+          );
+
+          await this.inventoryService.enqueueOutboxEvent(
+            data.orderId,
+            EventPattern.INVENTORY_RESERVATION_FAILED,
+            failedEvent,
+          );
+
+          this.triggerOutboxFlush();
+          recordSagaEvent(EventPattern.ORDER_CREATED, 'FAILED');
+        }
+      },
+      { 'shopsphere.order_id': data.orderId },
     );
-    try {
-      await this.inventoryService.reserve(
-        {
-          idempotencyKey: data.orderId,
-          items: data.items.map((item) => ({
-            productId: item.productId,
-            quantity: item.quantity,
-          })),
-        },
-        {
-          emitOutboxEvent: true,
-          correlationId: data.correlationId ?? data.orderId,
-        },
-      );
-
-      this.triggerOutboxFlush();
-      recordSagaEvent(EventPattern.ORDER_CREATED, 'SUCCESS');
-    } catch (error: any) {
-      this.logger.warn(
-        `[Kafka] Reservation failed for order ${data.orderId}: ${error?.message}`,
-      );
-      const failedEvent: InventoryReservationFailedEvent = createDomainEvent(
-        'inventory-service',
-        {
-          orderId: data.orderId,
-          reason: error?.message ?? 'Insufficient inventory',
-        },
-        { correlationId: data.correlationId ?? data.orderId },
-      );
-
-      await this.inventoryService.enqueueOutboxEvent(
-        data.orderId,
-        EventPattern.INVENTORY_RESERVATION_FAILED,
-        failedEvent,
-      );
-
-      this.triggerOutboxFlush();
-      recordSagaEvent(EventPattern.ORDER_CREATED, 'FAILED');
-    }
   }
 
   @SubscribeEvent(EventPattern.PAYMENT_COMPLETED)
   async handlePaymentCompleted(data: PaymentCompletedEvent) {
-    this.logger.log(
-      `[Kafka] Received ${EventPattern.PAYMENT_COMPLETED} for order ${data.orderId}. Confirming inventory...`,
+    await runWithTraceparent(
+      data.traceparent,
+      `inventory.consume:${EventPattern.PAYMENT_COMPLETED}`,
+      async () => {
+        this.logger.log(
+          `[Kafka] Received ${EventPattern.PAYMENT_COMPLETED} for order ${data.orderId}. Confirming inventory...`,
+        );
+        await this.inventoryService.confirm(data.orderId, {
+          emitOutboxEvent: true,
+          correlationId: data.correlationId ?? data.orderId,
+          traceparent: getActiveTraceparent() ?? data.traceparent,
+        });
+        this.triggerOutboxFlush();
+        recordSagaEvent(EventPattern.PAYMENT_COMPLETED, 'SUCCESS');
+      },
+      { 'shopsphere.order_id': data.orderId },
     );
-    await this.inventoryService.confirm(data.orderId, {
-      emitOutboxEvent: true,
-      correlationId: data.correlationId ?? data.orderId,
-    });
-    this.triggerOutboxFlush();
-    recordSagaEvent(EventPattern.PAYMENT_COMPLETED, 'SUCCESS');
   }
 
   @SubscribeEvent(EventPattern.PAYMENT_FAILED)
   async handlePaymentFailed(data: PaymentFailedEvent) {
-    this.logger.log(
-      `[Kafka] Received ${EventPattern.PAYMENT_FAILED} for order ${data.orderId}. Releasing inventory...`,
-    );
-    await this.inventoryService.release(
-      data.orderId,
-      data.reason,
-      {
-        emitOutboxEvent: true,
-        correlationId: data.correlationId ?? data.orderId,
+    await runWithTraceparent(
+      data.traceparent,
+      `inventory.consume:${EventPattern.PAYMENT_FAILED}`,
+      async () => {
+        this.logger.log(
+          `[Kafka] Received ${EventPattern.PAYMENT_FAILED} for order ${data.orderId}. Releasing inventory...`,
+        );
+        await this.inventoryService.release(
+          data.orderId,
+          data.reason,
+          {
+            emitOutboxEvent: true,
+            correlationId: data.correlationId ?? data.orderId,
+            traceparent: getActiveTraceparent() ?? data.traceparent,
+          },
+          ReservationStatus.CANCELLED,
+        );
+        this.triggerOutboxFlush();
+        recordSagaEvent(EventPattern.PAYMENT_FAILED, 'SUCCESS');
       },
-      ReservationStatus.CANCELLED,
+      { 'shopsphere.order_id': data.orderId },
     );
-    this.triggerOutboxFlush();
-    recordSagaEvent(EventPattern.PAYMENT_FAILED, 'SUCCESS');
   }
 
   @SubscribeEvent(EventPattern.ORDER_EXPIRED)
   async handleOrderExpired(data: OrderExpiredEvent) {
-    this.logger.log(
-      `[Kafka] Received ${EventPattern.ORDER_EXPIRED} for order ${data.orderId}. Releasing expired reservation...`,
-    );
-    await this.inventoryService.release(
-      data.orderId,
-      data.reason,
-      {
-        emitOutboxEvent: true,
-        correlationId: data.correlationId ?? data.orderId,
+    await runWithTraceparent(
+      data.traceparent,
+      `inventory.consume:${EventPattern.ORDER_EXPIRED}`,
+      async () => {
+        this.logger.log(
+          `[Kafka] Received ${EventPattern.ORDER_EXPIRED} for order ${data.orderId}. Releasing expired reservation...`,
+        );
+        await this.inventoryService.release(
+          data.orderId,
+          data.reason,
+          {
+            emitOutboxEvent: true,
+            correlationId: data.correlationId ?? data.orderId,
+            traceparent: getActiveTraceparent() ?? data.traceparent,
+          },
+          ReservationStatus.EXPIRED,
+        );
+        this.triggerOutboxFlush();
+        recordSagaEvent(EventPattern.ORDER_EXPIRED, 'SUCCESS');
       },
-      ReservationStatus.EXPIRED,
+      { 'shopsphere.order_id': data.orderId },
     );
-    this.triggerOutboxFlush();
-    recordSagaEvent(EventPattern.ORDER_EXPIRED, 'SUCCESS');
   }
 
   @Post('reservations')

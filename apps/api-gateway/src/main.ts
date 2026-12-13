@@ -19,6 +19,7 @@ async function bootstrap() {
 
   // Trust 1 proxy hop (Nginx / K8s Ingress / ALB) so req.ip & Throttler see real client IPs
   app.set('trust proxy', 1);
+  app.enableShutdownHooks();
 
   setupMetricsEndpoint(app);
   await app.listen(process.env.GATEWAY_PORT ?? 4000);

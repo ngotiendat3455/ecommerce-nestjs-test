@@ -32,6 +32,27 @@ export class GatewayController {
     return { status: 'ok', service: 'api-gateway' };
   }
 
+  @SkipThrottle()
+  @Get('health/live')
+  healthLive() {
+    return {
+      status: 'ok',
+      service: 'api-gateway',
+      uptimeSeconds: Math.round(process.uptime()),
+    };
+  }
+
+  @SkipThrottle()
+  @Get('health/ready')
+  healthReady() {
+    return {
+      status: 'ok',
+      service: 'api-gateway',
+      heapUsedMb: Math.round(process.memoryUsage().heapUsed / (1024 * 1024)),
+      timestamp: new Date().toISOString(),
+    };
+  }
+
   @Throttle({ default: { limit: 10, ttl: 60_000 } })
   @Post('auth/register')
   register(@Body() body: RegisterRequest, @Res() response: any) {

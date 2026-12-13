@@ -6,6 +6,7 @@ import {
   OnModuleInit,
 } from '@nestjs/common';
 import { ClientProxy } from '@nestjs/microservices';
+import { runWithTraceparent } from '@shopsphere/telemetry';
 import { firstValueFrom, timeout } from 'rxjs';
 import { DataSource } from 'typeorm';
 import {
@@ -90,14 +91,25 @@ export class InventoryOutboxPublisherService
 
         for (const event of pendingEvents) {
           try {
-            await firstValueFrom(
-              this.coreClient
-                .emit(event.eventType, {
-                  ...event.payload,
-                  eventId: event.payload?.eventId ?? event.id,
-                  timestamp: event.createdAt.toISOString(),
-                })
-                .pipe(timeout(5000)),
+            await runWithTraceparent(
+              event.payload?.traceparent,
+              `inventory.outbox.publish:${event.eventType}`,
+              async () => {
+                await firstValueFrom(
+                  this.coreClient
+                    .emit(event.eventType, {
+                      ...event.payload,
+                      eventId: event.payload?.eventId ?? event.id,
+                      timestamp: event.createdAt.toISOString(),
+                    })
+                    .pipe(timeout(5000)),
+                );
+              },
+              {
+                'messaging.system': 'kafka',
+                'messaging.destination': event.eventType,
+                'shopsphere.aggregate_id': event.aggregateId,
+              },
             );
 
             event.status = InventoryOutboxStatus.PUBLISHED;

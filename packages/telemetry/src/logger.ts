@@ -13,6 +13,37 @@ export interface LogEntry {
   [key: string]: any;
 }
 
+const SENSITIVE_KEY_PATTERN =
+  /password|authorization|accesstoken|refresh_?token|token|cookie|secret/i;
+
+function redactObject(value: unknown, depth = 0): unknown {
+  if (depth > 5 || value === null || value === undefined) {
+    return value;
+  }
+  if (Array.isArray(value)) {
+    return value.map((item) => redactObject(item, depth + 1));
+  }
+  if (typeof value === 'object') {
+    const output: Record<string, unknown> = {};
+    for (const [key, val] of Object.entries(value as Record<string, unknown>)) {
+      output[key] = SENSITIVE_KEY_PATTERN.test(key)
+        ? '[REDACTED]'
+        : redactObject(val, depth + 1);
+    }
+    return output;
+  }
+  return value;
+}
+
+function redactString(input: string): string {
+  return input
+    .replace(/(Bearer\s+)[A-Za-z0-9\-._~+/]+=*/gi, '$1[REDACTED]')
+    .replace(
+      /("(?:password|passwordHash|accessToken|authorization|secret|cookie)"\s*:\s*")[^"]*(")/gi,
+      '$1[REDACTED]$2',
+    );
+}
+
 export class StructuredTraceLogger implements LoggerService {
   private readonly serviceName: string;
   private readonly isProduction: boolean;
@@ -51,8 +82,11 @@ export class StructuredTraceLogger implements LoggerService {
     const { traceId, spanId } = this.getTraceContext();
     const timestamp = new Date().toISOString();
 
-    const formattedMessage =
-      typeof message === 'object' ? JSON.stringify(message) : String(message);
+    const rawMessage =
+      typeof message === 'object' && message !== null
+        ? JSON.stringify(redactObject(message))
+        : String(message);
+    const formattedMessage = redactString(rawMessage);
 
     if (this.isProduction || process.env.LOG_FORMAT === 'json') {
       // Production Structured JSON output (for Datadog, ELK, Loki ingestion)

@@ -15,10 +15,15 @@ spec:
       labels:
         app: core-api
     spec:
+      terminationGracePeriodSeconds: 30
       containers:
         - name: core-api
           image: shopsphere/core-api:latest
           imagePullPolicy: IfNotPresent
+          lifecycle:
+            preStop:
+              exec:
+                command: ["sh", "-c", "sleep 3"]
           ports:
             - containerPort: 3000
               name: http
@@ -58,16 +63,21 @@ spec:
                 secretKeyRef:
                   name: shopsphere-secrets
                   key: JWT_SECRET
-            - name: RABBITMQ_HOST
+            - name: KAFKA_BROKER
               valueFrom:
                 configMapKeyRef:
                   name: shopsphere-config
-                  key: RABBITMQ_HOST
-            - name: RABBITMQ_PORT
+                  key: KAFKA_BROKER
+            - name: REDIS_HOST
               valueFrom:
                 configMapKeyRef:
                   name: shopsphere-config
-                  key: RABBITMQ_PORT
+                  key: REDIS_HOST
+            - name: REDIS_PORT
+              valueFrom:
+                configMapKeyRef:
+                  name: shopsphere-config
+                  key: REDIS_PORT
             - name: CATALOG_GRPC_URL
               valueFrom:
                 configMapKeyRef:
@@ -92,13 +102,13 @@ spec:
               memory: "384Mi"
           readinessProbe:
             httpGet:
-              path: /metrics
+              path: /health/ready
               port: 3000
             initialDelaySeconds: 5
             periodSeconds: 10
           livenessProbe:
             httpGet:
-              path: /metrics
+              path: /health/live
               port: 3000
             initialDelaySeconds: 10
             periodSeconds: 15

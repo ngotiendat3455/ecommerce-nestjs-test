@@ -13,6 +13,7 @@ import {
   PaymentFailedEvent,
   PaymentStatus,
 } from '@shopsphere/contracts';
+import { getActiveTraceparent } from '@shopsphere/telemetry';
 
 import { OrderEntity } from '../orders/order.entity';
 import { OrderExpirationProducer } from '../orders/order-expiration.producer';
@@ -112,7 +113,10 @@ export class PaymentsService {
           amount: payment.amount,
           transactionId: providerTransactionId ?? 'manual-success',
         },
-        { correlationId: lockedOrder.id },
+        {
+          correlationId: lockedOrder.id,
+          traceparent: getActiveTraceparent(),
+        },
       );
 
       // Save Outbox row INSIDE the exact same ACID transaction (using manager)
@@ -214,7 +218,10 @@ export class PaymentsService {
           orderId: lockedOrder.id,
           reason: 'Payment failed or cancelled',
         },
-        { correlationId: lockedOrder.id },
+        {
+          correlationId: lockedOrder.id,
+          traceparent: getActiveTraceparent(),
+        },
       );
 
       // Save Outbox row INSIDE the exact same ACID transaction (using manager)

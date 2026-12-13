@@ -6,6 +6,7 @@ import {
   OnModuleInit,
 } from '@nestjs/common';
 import { ClientProxy } from '@nestjs/microservices';
+import { runWithTraceparent } from '@shopsphere/telemetry';
 import { firstValueFrom, timeout } from 'rxjs';
 import { DataSource } from 'typeorm';
 import { OutboxEntity, OutboxStatus } from './outbox.entity';
@@ -93,15 +94,26 @@ export class OutboxPublisherService implements OnModuleInit, OnModuleDestroy {
               `[Transactional Outbox -> Kafka] Emitting topic "${event.eventType}" (ID: ${event.id}, Key: ${event.aggregateId})`,
             );
 
-            // Await broker acknowledgement before marking PUBLISHED
-            await firstValueFrom(
-              this.kafkaClient
-                .emit(event.eventType, {
-                  ...event.payload,
-                  eventId: event.payload?.eventId ?? event.id,
-                  timestamp: event.createdAt.toISOString(),
-                })
-                .pipe(timeout(5000)),
+            // Restore W3C trace context from Outbox payload & await broker ack
+            await runWithTraceparent(
+              event.payload?.traceparent,
+              `outbox.publish:${event.eventType}`,
+              async () => {
+                await firstValueFrom(
+                  this.kafkaClient
+                    .emit(event.eventType, {
+                      ...event.payload,
+                      eventId: event.payload?.eventId ?? event.id,
+                      timestamp: event.createdAt.toISOString(),
+                    })
+                    .pipe(timeout(5000)),
+                );
+              },
+              {
+                'messaging.system': 'kafka',
+                'messaging.destination': event.eventType,
+                'shopsphere.aggregate_id': event.aggregateId,
+              },
             );
 
             event.status = OutboxStatus.PUBLISHED;

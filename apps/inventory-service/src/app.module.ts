@@ -3,6 +3,7 @@ import { ConfigModule, ConfigService } from '@nestjs/config';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { resolve } from 'node:path';
 
+import { HealthController } from './health.controller';
 import { InventoryModule } from './inventory/inventory.module';
 
 @Module({
@@ -41,5 +42,6 @@ import { InventoryModule } from './inventory/inventory.module';
     }),
     InventoryModule,
   ],
+  controllers: [HealthController],
 })
 export class AppModule {}

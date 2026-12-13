@@ -11,6 +11,7 @@ import {
   InventoryReservedEvent,
   ReservationStatus,
 } from '@shopsphere/contracts';
+import { getActiveTraceparent } from '@shopsphere/telemetry';
 import { randomUUID } from 'node:crypto';
 import { DataSource } from 'typeorm';
 
@@ -27,6 +28,7 @@ import { ReserveInventoryDto } from './dto/reserve-inventory.dto';
 export interface OutboxEmitContext {
   emitOutboxEvent?: boolean;
   correlationId?: string;
+  traceparent?: string;
 }
 
 @Injectable()
@@ -130,7 +132,10 @@ export class InventoryService {
             })),
             status: ReservationStatus.RESERVED as const,
           },
-          { correlationId: ctx.correlationId ?? dto.idempotencyKey },
+          {
+            correlationId: ctx.correlationId ?? dto.idempotencyKey,
+            traceparent: ctx.traceparent ?? getActiveTraceparent(),
+          },
         );
 
         await outboxRepository.save(
@@ -205,7 +210,10 @@ export class InventoryService {
             reservationId: savedReservation.id,
             status: ReservationStatus.CONFIRMED as const,
           },
-          { correlationId: ctx.correlationId ?? orderId },
+          {
+            correlationId: ctx.correlationId ?? orderId,
+            traceparent: ctx.traceparent ?? getActiveTraceparent(),
+          },
         );
 
         await outboxRepository.save(
@@ -286,7 +294,10 @@ export class InventoryService {
             reason: reason ?? 'Inventory released',
             status: targetStatus,
           },
-          { correlationId: ctx.correlationId ?? orderId },
+          {
+            correlationId: ctx.correlationId ?? orderId,
+            traceparent: ctx.traceparent ?? getActiveTraceparent(),
+          },
         );
 
         await outboxRepository.save(

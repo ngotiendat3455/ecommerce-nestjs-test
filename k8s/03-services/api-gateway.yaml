@@ -15,10 +15,15 @@ spec:
       labels:
         app: api-gateway
     spec:
+      terminationGracePeriodSeconds: 30
       containers:
         - name: api-gateway
           image: shopsphere/api-gateway:latest
           imagePullPolicy: IfNotPresent
+          lifecycle:
+            preStop:
+              exec:
+                command: ["sh", "-c", "sleep 3"]
           ports:
             - containerPort: 4000
               name: http
@@ -38,6 +43,16 @@ spec:
                 configMapKeyRef:
                   name: shopsphere-config
                   key: CATALOG_SERVICE_URL
+            - name: REDIS_HOST
+              valueFrom:
+                configMapKeyRef:
+                  name: shopsphere-config
+                  key: REDIS_HOST
+            - name: REDIS_PORT
+              valueFrom:
+                configMapKeyRef:
+                  name: shopsphere-config
+                  key: REDIS_PORT
             - name: OTEL_EXPORTER_OTLP_ENDPOINT
               valueFrom:
                 configMapKeyRef:
@@ -52,13 +67,13 @@ spec:
               memory: "256Mi"
           readinessProbe:
             httpGet:
-              path: /api/health
+              path: /api/health/ready
               port: 4000
             initialDelaySeconds: 5
             periodSeconds: 10
           livenessProbe:
             httpGet:
-              path: /api/health
+              path: /api/health/live
               port: 4000
             initialDelaySeconds: 10
             periodSeconds: 15

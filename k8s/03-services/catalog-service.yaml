@@ -15,10 +15,15 @@ spec:
       labels:
         app: catalog-service
     spec:
+      terminationGracePeriodSeconds: 30
       containers:
         - name: catalog-service
           image: shopsphere/catalog-service:latest
           imagePullPolicy: IfNotPresent
+          lifecycle:
+            preStop:
+              exec:
+                command: ["sh", "-c", "sleep 3"]
           ports:
             - containerPort: 3001
               name: http
@@ -79,13 +84,13 @@ spec:
               memory: "256Mi"
           readinessProbe:
             httpGet:
-              path: /metrics
+              path: /health/ready
               port: 3001
             initialDelaySeconds: 5
             periodSeconds: 10
           livenessProbe:
             httpGet:
-              path: /metrics
+              path: /health/live
               port: 3001
             initialDelaySeconds: 10
             periodSeconds: 15

@@ -15,10 +15,15 @@ spec:
       labels:
         app: inventory-service
     spec:
+      terminationGracePeriodSeconds: 30
       containers:
         - name: inventory-service
           image: shopsphere/inventory-service:latest
           imagePullPolicy: IfNotPresent
+          lifecycle:
+            preStop:
+              exec:
+                command: ["sh", "-c", "sleep 3"]
           ports:
             - containerPort: 3002
               name: http
@@ -55,16 +60,11 @@ spec:
                 secretKeyRef:
                   name: shopsphere-secrets
                   key: DB_PASSWORD
-            - name: RABBITMQ_HOST
+            - name: KAFKA_BROKER
               valueFrom:
                 configMapKeyRef:
                   name: shopsphere-config
-                  key: RABBITMQ_HOST
-            - name: RABBITMQ_PORT
-              valueFrom:
-                configMapKeyRef:
-                  name: shopsphere-config
-                  key: RABBITMQ_PORT
+                  key: KAFKA_BROKER
             - name: OTEL_EXPORTER_OTLP_ENDPOINT
               valueFrom:
                 configMapKeyRef:
@@ -79,13 +79,13 @@ spec:
               memory: "256Mi"
           readinessProbe:
             httpGet:
-              path: /metrics
+              path: /health/ready
               port: 3002
             initialDelaySeconds: 5
             periodSeconds: 10
           livenessProbe:
             httpGet:
-              path: /metrics
+              path: /health/live
               port: 3002
             initialDelaySeconds: 10
             periodSeconds: 15

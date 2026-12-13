@@ -4,6 +4,7 @@ import { TypeOrmModule } from '@nestjs/typeorm';
 import { resolve } from 'node:path';
 
 import { CatalogModule } from './catalog/catalog.module';
+import { HealthController } from './health.controller';
 import { RedisModule } from './redis/redis.module';
 
 @Module({
@@ -45,5 +46,6 @@ import { RedisModule } from './redis/redis.module';
     RedisModule,
     CatalogModule,
   ],
+  controllers: [HealthController],
 })
 export class AppModule {}
