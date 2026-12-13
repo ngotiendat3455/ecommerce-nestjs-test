@@ -1916,7 +1916,7 @@
   resolved "https://registry.npmjs.org/@protobufjs/utf8/-/utf8-1.1.2.tgz"
   integrity sha512-b1UQwcEZ4yCnMCD8DAL1VlbvBJE9/IX4FTIp7BG1xYpf29SLazLSrqUkj4w7Y5y7cCVP6E5tcqqcI0xemPkHug==
 
-"@shopsphere/api-gateway@file:D:\\learn\\micro-nestjs\\nestjs-ecommerce-microservices\\apps\\api-gateway":
+"@shopsphere/api-gateway@file:D:\\AssignmentKeyloop\\ecommerce-nestjs-test\\apps\\api-gateway":
   version "0.0.1"
   resolved "file:apps/api-gateway"
   dependencies:
@@ -1930,7 +1930,7 @@
     reflect-metadata "^0.2.2"
     rxjs "^7.8.1"
 
-"@shopsphere/catalog-service@file:D:\\learn\\micro-nestjs\\nestjs-ecommerce-microservices\\apps\\catalog-service":
+"@shopsphere/catalog-service@file:D:\\AssignmentKeyloop\\ecommerce-nestjs-test\\apps\\catalog-service":
   version "0.0.1"
   resolved "file:apps/catalog-service"
   dependencies:
@@ -1951,15 +1951,15 @@
     rxjs "^7.8.1"
     typeorm "^1.1.1"
 
-"@shopsphere/common@file:D:\\learn\\micro-nestjs\\nestjs-ecommerce-microservices\\packages\\common":
+"@shopsphere/common@file:D:\\AssignmentKeyloop\\ecommerce-nestjs-test\\packages\\common":
   version "0.0.1"
   resolved "file:packages/common"
 
-"@shopsphere/contracts@file:D:\\learn\\micro-nestjs\\nestjs-ecommerce-microservices\\packages\\contracts":
+"@shopsphere/contracts@file:D:\\AssignmentKeyloop\\ecommerce-nestjs-test\\packages\\contracts":
   version "0.0.1"
   resolved "file:packages/contracts"
 
-"@shopsphere/core-api@file:D:\\learn\\micro-nestjs\\nestjs-ecommerce-microservices\\apps\\core-api":
+"@shopsphere/core-api@file:D:\\AssignmentKeyloop\\ecommerce-nestjs-test\\apps\\core-api":
   version "0.0.1"
   resolved "file:apps/core-api"
   dependencies:
@@ -1988,7 +1988,7 @@
     rxjs "^7.8.1"
     typeorm "^1.1.1"
 
-"@shopsphere/inventory-service@file:D:\\learn\\micro-nestjs\\nestjs-ecommerce-microservices\\apps\\inventory-service":
+"@shopsphere/inventory-service@file:D:\\AssignmentKeyloop\\ecommerce-nestjs-test\\apps\\inventory-service":
   version "0.0.1"
   resolved "file:apps/inventory-service"
   dependencies:
@@ -2009,9 +2009,12 @@
     reflect-metadata "^0.2.2"
     typeorm "^1.1.1"
 
-"@shopsphere/telemetry@*", "@shopsphere/telemetry@file:D:\\learn\\micro-nestjs\\nestjs-ecommerce-microservices\\packages\\telemetry":
+"@shopsphere/telemetry@*", "@shopsphere/telemetry@file:D:\\AssignmentKeyloop\\ecommerce-nestjs-test\\packages\\telemetry":
   version "0.0.1"
   resolved "file:packages/telemetry"
+  dependencies:
+    ioredis "^5.4.1"
+    prom-client "^15.1.3"
 
 "@sinclair/typebox@^0.34.0":
   version "0.34.52"

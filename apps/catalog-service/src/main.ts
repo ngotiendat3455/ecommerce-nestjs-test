@@ -6,6 +6,7 @@ import {
 
 initTelemetry(process.env.OTEL_SERVICE_NAME ?? 'catalog-service');
 
+import { ValidationPipe } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { MicroserviceOptions, Transport } from '@nestjs/microservices';
 import { CATALOG_PROTO_PATH } from '@shopsphere/contracts';
@@ -18,6 +19,14 @@ async function bootstrap() {
       process.env.OTEL_SERVICE_NAME ?? 'catalog-service',
     ),
   });
+
+  app.useGlobalPipes(
+    new ValidationPipe({
+      whitelist: true,
+      transform: true,
+      forbidNonWhitelisted: true,
+    }),
+  );
 
   app.connectMicroservice<MicroserviceOptions>({
     transport: Transport.GRPC,

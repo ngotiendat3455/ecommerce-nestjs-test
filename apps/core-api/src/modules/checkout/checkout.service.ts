@@ -18,8 +18,12 @@ import { PaymentsService } from '../payments/payments.service';
 
 import {
   CheckoutResponse,
+  createDomainEvent,
   EventPattern,
   OrderCreatedEvent,
+  OrderStatus,
+  PaymentStatus,
+  ReservationStatus,
 } from '@shopsphere/contracts';
 
 @Injectable()
@@ -95,21 +99,27 @@ export class CheckoutService {
       // TRANSACTIONAL OUTBOX PATTERN:
       // Lưu sự kiện trực tiếp vào bảng outbox_events cùng ACID transaction với bảng orders.
       // Triệt tiêu hoàn toàn rủi ro Dual-Write (Ghi DB thành công nhưng emit event thất bại).
-      const orderCreatedPayload: OrderCreatedEvent = {
-        orderId: order.id,
-        userId,
-        totalAmount: order.totalAmount,
-        items: order.items.map((item) => ({
-          productId: item.productId,
-          productName: item.productName,
-          unitPrice: item.unitPrice,
-          quantity: item.quantity,
-        })),
-        createdAt:
-          order.createdAt instanceof Date
-            ? order.createdAt.toISOString()
-            : new Date().toISOString(),
-      };
+      const orderCreatedAt =
+        order.createdAt instanceof Date
+          ? order.createdAt.toISOString()
+          : new Date().toISOString();
+
+      const orderCreatedPayload: OrderCreatedEvent = createDomainEvent(
+        'core-api',
+        {
+          orderId: order.id,
+          userId,
+          totalAmount: order.totalAmount,
+          items: order.items.map((item) => ({
+            productId: item.productId,
+            productName: item.productName,
+            unitPrice: item.unitPrice,
+            quantity: item.quantity,
+          })),
+          createdAt: orderCreatedAt,
+        },
+        { correlationId: order.id },
+      );
 
       const outboxRecord = manager.create(OutboxEntity, {
         aggregateType: 'ORDER',
@@ -132,7 +142,7 @@ export class CheckoutService {
           productId: item.productId,
           quantity: item.quantity,
         })),
-        status: 'PENDING' as const,
+        status: ReservationStatus.PENDING,
       };
 
       // Kích hoạt worker xử lý ngay lập tức (không chờ chu kỳ polling tiếp theo)
@@ -143,8 +153,32 @@ export class CheckoutService {
       }, 0);
 
       return {
-        order,
-        payment,
+        order: {
+          id: order.id,
+          userId,
+          status: order.status as OrderStatus,
+          totalAmount: order.totalAmount,
+          items: order.items.map((item) => ({
+            id: item.id,
+            productId: item.productId,
+            productName: item.productName,
+            unitPrice: item.unitPrice,
+            quantity: item.quantity,
+          })),
+          createdAt: orderCreatedAt,
+        },
+        payment: {
+          id: payment.id,
+          orderId: order.id,
+          amount: payment.amount,
+          status: payment.status as PaymentStatus,
+          provider: payment.provider,
+          providerTransactionId: payment.providerTransactionId ?? null,
+          createdAt:
+            payment.createdAt instanceof Date
+              ? payment.createdAt.toISOString()
+              : new Date().toISOString(),
+        },
         reservation,
       };
     });

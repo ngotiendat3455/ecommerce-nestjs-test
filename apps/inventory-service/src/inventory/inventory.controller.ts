@@ -17,7 +17,11 @@ import {
   GrpcMethod,
 } from '@nestjs/microservices';
 import { recordSagaEvent } from '@shopsphere/telemetry';
-import { EventPattern } from '@shopsphere/contracts';
+import {
+  createDomainEvent,
+  EventPattern,
+  ReservationStatus,
+} from '@shopsphere/contracts';
 import type {
   OrderCreatedEvent,
   PaymentCompletedEvent,
@@ -77,15 +81,19 @@ export class InventoryController implements OnModuleInit, OnModuleDestroy {
       this.logger.log(
         `[Kafka] Stock reserved. Emitting ${EventPattern.INVENTORY_RESERVED} to Redpanda for order ${data.orderId}`,
       );
-      const reservedEvent: InventoryReservedEvent = {
-        reservationId: reservation.id,
-        orderId: data.orderId,
-        items: data.items.map((item) => ({
-          productId: item.productId,
-          quantity: item.quantity,
-        })),
-        status: 'RESERVED',
-      };
+      const reservedEvent: InventoryReservedEvent = createDomainEvent(
+        'inventory-service',
+        {
+          reservationId: reservation.id,
+          orderId: data.orderId,
+          items: data.items.map((item) => ({
+            productId: item.productId,
+            quantity: item.quantity,
+          })),
+          status: ReservationStatus.RESERVED,
+        },
+        { correlationId: data.correlationId ?? data.orderId },
+      );
 
       this.coreClient.emit<any, InventoryReservedEvent>(
         EventPattern.INVENTORY_RESERVED,
@@ -97,10 +105,14 @@ export class InventoryController implements OnModuleInit, OnModuleDestroy {
       this.logger.warn(
         `[Kafka] Reservation failed for order ${data.orderId}: ${error?.message}`,
       );
-      const failedEvent: InventoryReservationFailedEvent = {
-        orderId: data.orderId,
-        reason: error?.message ?? 'Insufficient inventory',
-      };
+      const failedEvent: InventoryReservationFailedEvent = createDomainEvent(
+        'inventory-service',
+        {
+          orderId: data.orderId,
+          reason: error?.message ?? 'Insufficient inventory',
+        },
+        { correlationId: data.correlationId ?? data.orderId },
+      );
 
       this.coreClient.emit<any, InventoryReservationFailedEvent>(
         EventPattern.INVENTORY_RESERVATION_FAILED,
@@ -121,11 +133,15 @@ export class InventoryController implements OnModuleInit, OnModuleDestroy {
       this.logger.log(
         `[Kafka] Emitting ${EventPattern.INVENTORY_CONFIRMED} to Redpanda for order ${data.orderId}`,
       );
-      const confirmedEvent: InventoryConfirmedEvent = {
-        orderId: data.orderId,
-        reservationId: reservation.id,
-        status: 'CONFIRMED',
-      };
+      const confirmedEvent: InventoryConfirmedEvent = createDomainEvent(
+        'inventory-service',
+        {
+          orderId: data.orderId,
+          reservationId: reservation.id,
+          status: ReservationStatus.CONFIRMED,
+        },
+        { correlationId: data.correlationId ?? data.orderId },
+      );
 
       this.coreClient.emit<any, InventoryConfirmedEvent>(
         EventPattern.INVENTORY_CONFIRMED,
@@ -148,11 +164,15 @@ export class InventoryController implements OnModuleInit, OnModuleDestroy {
       this.logger.log(
         `[Kafka] Emitting Compensating Event ${EventPattern.INVENTORY_RELEASED} to Redpanda for order ${data.orderId}`,
       );
-      const releasedEvent: InventoryReleasedEvent = {
-        orderId: data.orderId,
-        reason: data.reason,
-        status: 'CANCELLED',
-      };
+      const releasedEvent: InventoryReleasedEvent = createDomainEvent(
+        'inventory-service',
+        {
+          orderId: data.orderId,
+          reason: data.reason,
+          status: ReservationStatus.CANCELLED,
+        },
+        { correlationId: data.correlationId ?? data.orderId },
+      );
 
       this.coreClient.emit<any, InventoryReleasedEvent>(
         EventPattern.INVENTORY_RELEASED,

@@ -7,6 +7,7 @@ import {
 import { ClientProxy } from '@nestjs/microservices';
 import { EntityManager } from 'typeorm';
 import {
+  createDomainEvent,
   EventPattern,
   PaymentCompletedEvent,
   PaymentFailedEvent,
@@ -81,12 +82,16 @@ export class PaymentsService {
       `[Outbox] Storing ${EventPattern.PAYMENT_COMPLETED} in Outbox for order ${existingPayment.order.id}`,
     );
 
-    const paymentCompletedPayload: PaymentCompletedEvent = {
-      paymentId: payment.id,
-      orderId: existingPayment.order.id,
-      amount: payment.amount,
-      transactionId: providerTransactionId ?? 'manual-success',
-    };
+    const paymentCompletedPayload: PaymentCompletedEvent = createDomainEvent(
+      'core-api',
+      {
+        paymentId: payment.id,
+        orderId: existingPayment.order.id,
+        amount: payment.amount,
+        transactionId: providerTransactionId ?? 'manual-success',
+      },
+      { correlationId: existingPayment.order.id },
+    );
 
     const outboxRecord = this.outboxRepository.create({
       aggregateType: 'PAYMENT',
@@ -136,11 +141,15 @@ export class PaymentsService {
       `[Outbox] Storing ${EventPattern.PAYMENT_FAILED} in Outbox for order ${existingPayment.order.id}`,
     );
 
-    const paymentFailedPayload: PaymentFailedEvent = {
-      paymentId: payment.id,
-      orderId: existingPayment.order.id,
-      reason: 'Payment failed or cancelled',
-    };
+    const paymentFailedPayload: PaymentFailedEvent = createDomainEvent(
+      'core-api',
+      {
+        paymentId: payment.id,
+        orderId: existingPayment.order.id,
+        reason: 'Payment failed or cancelled',
+      },
+      { correlationId: existingPayment.order.id },
+    );
 
     const outboxRecord = this.outboxRepository.create({
       aggregateType: 'PAYMENT',

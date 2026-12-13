@@ -1,7 +1,39 @@
+import { randomUUID } from 'node:crypto';
+import { ReservationStatus } from './inventory.contracts';
+
 export interface BaseDomainEvent {
-  eventId?: string;
+  eventId: string;
+  eventVersion: number;
+  occurredAt: string;
+  producer: string;
   correlationId?: string;
+  traceparent?: string;
+  /** @deprecated Prefer occurredAt */
   timestamp?: string;
+}
+
+export function createDomainEvent<TPayload extends Record<string, unknown>>(
+  producer: string,
+  payload: TPayload,
+  options?: {
+    eventId?: string;
+    eventVersion?: number;
+    occurredAt?: string;
+    correlationId?: string;
+    traceparent?: string;
+  },
+): TPayload & BaseDomainEvent {
+  const occurredAt = options?.occurredAt ?? new Date().toISOString();
+  return {
+    ...payload,
+    eventId: options?.eventId ?? randomUUID(),
+    eventVersion: options?.eventVersion ?? 1,
+    occurredAt,
+    timestamp: occurredAt,
+    producer,
+    ...(options?.correlationId ? { correlationId: options.correlationId } : {}),
+    ...(options?.traceparent ? { traceparent: options.traceparent } : {}),
+  };
 }
 
 export interface OrderCreatedEvent extends BaseDomainEvent {
@@ -17,6 +49,11 @@ export interface OrderCreatedEvent extends BaseDomainEvent {
   createdAt: string;
 }
 
+export interface OrderExpiredEvent extends BaseDomainEvent {
+  orderId: string;
+  reason: string;
+}
+
 export interface InventoryReservedEvent extends BaseDomainEvent {
   reservationId: string;
   orderId: string;
@@ -24,7 +61,8 @@ export interface InventoryReservedEvent extends BaseDomainEvent {
     productId: string;
     quantity: number;
   }>;
-  status: 'RESERVED';
+  status: ReservationStatus.RESERVED;
+  expiresAt?: string;
 }
 
 export interface InventoryReservationFailedEvent extends BaseDomainEvent {
@@ -48,7 +86,7 @@ export interface PaymentFailedEvent extends BaseDomainEvent {
 export interface InventoryConfirmedEvent extends BaseDomainEvent {
   orderId: string;
   reservationId?: string;
-  status: 'CONFIRMED';
+  status: ReservationStatus.CONFIRMED;
 }
 
 export interface InventoryReleasedEvent extends BaseDomainEvent {
@@ -58,7 +96,7 @@ export interface InventoryReleasedEvent extends BaseDomainEvent {
     quantity: number;
   }>;
   reason: string;
-  status: 'CANCELLED';
+  status: ReservationStatus.CANCELLED | ReservationStatus.EXPIRED;
 }
 
 export interface OrderCancelledEvent extends BaseDomainEvent {
@@ -68,6 +106,7 @@ export interface OrderCancelledEvent extends BaseDomainEvent {
 
 export enum EventPattern {
   ORDER_CREATED = 'order.created',
+  ORDER_EXPIRED = 'order.expired',
   ORDER_CANCELLED = 'order.cancelled',
   INVENTORY_RESERVED = 'inventory.reserved',
   INVENTORY_RESERVATION_FAILED = 'inventory.reservation_failed',
