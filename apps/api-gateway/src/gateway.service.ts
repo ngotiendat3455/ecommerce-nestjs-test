@@ -34,12 +34,17 @@ export class GatewayService {
     path: string,
     body?: unknown,
     authorization?: string,
+    idempotencyKey?: string,
   ): Promise<ProxyResult> {
     const baseUrl = service === 'core' ? this.coreUrl : this.catalogUrl;
     const headers: Record<string, string> = {};
 
     if (authorization) {
       headers.authorization = authorization;
+    }
+
+    if (idempotencyKey) {
+      headers['idempotency-key'] = idempotencyKey;
     }
 
     if (body !== undefined) {

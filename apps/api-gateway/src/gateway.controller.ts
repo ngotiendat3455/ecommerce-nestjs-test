@@ -1,37 +1,52 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
   Headers,
   Param,
+  ParseUUIDPipe,
   Patch,
   Post,
   Res,
-  Delete,
 } from '@nestjs/common';
+import {
+  ApiBearerAuth,
+  ApiHeader,
+  ApiOperation,
+  ApiResponse,
+  ApiTags,
+} from '@nestjs/swagger';
 import { SkipThrottle, Throttle } from '@nestjs/throttler';
+import type { Response } from 'express';
 
+import {
+  AddCartItemDto,
+  CreateProductDto,
+  LoginDto,
+  PaymentSuccessDto,
+  RegisterDto,
+  UpdateCartItemDto,
+  UpdateProductDto,
+} from './dto/gateway.dto';
 import { GatewayService, ProxyResult } from './gateway.service';
-import type {
-  RegisterRequest,
-  LoginRequest,
-  CreateProductRequest,
-  UpdateProductRequest,
-  AddCartItemRequest,
-  UpdateCartItemRequest,
-  PaymentSuccessRequest,
-} from '@shopsphere/contracts';
 
 @Controller('api')
 export class GatewayController {
   constructor(private readonly gatewayService: GatewayService) {}
 
+  @ApiTags('Health')
+  @ApiOperation({ summary: 'Basic gateway health check' })
+  @ApiResponse({ status: 200, description: 'Gateway is up' })
   @SkipThrottle()
   @Get('health')
   health() {
     return { status: 'ok', service: 'api-gateway' };
   }
 
+  @ApiTags('Health')
+  @ApiOperation({ summary: 'Kubernetes Liveness probe (process-only)' })
+  @ApiResponse({ status: 200, description: 'Process is alive' })
   @SkipThrottle()
   @Get('health/live')
   healthLive() {
@@ -42,6 +57,9 @@ export class GatewayController {
     };
   }
 
+  @ApiTags('Health')
+  @ApiOperation({ summary: 'Kubernetes Readiness probe' })
+  @ApiResponse({ status: 200, description: 'Gateway is ready to accept traffic' })
   @SkipThrottle()
   @Get('health/ready')
   healthReady() {
@@ -53,53 +71,89 @@ export class GatewayController {
     };
   }
 
+  @ApiTags('Auth')
+  @ApiOperation({ summary: 'Register a new user account' })
+  @ApiResponse({ status: 201, description: 'User registered and JWT issued' })
+  @ApiResponse({ status: 400, description: 'Validation error' })
+  @ApiResponse({ status: 429, description: 'Rate limit exceeded' })
   @Throttle({ default: { limit: 10, ttl: 60_000 } })
   @Post('auth/register')
-  register(@Body() body: RegisterRequest, @Res() response: any) {
+  register(
+    @Body() body: RegisterDto,
+    @Res({ passthrough: true }) response: Response,
+  ) {
     return this.proxy(
       response,
       this.gatewayService.forward('core', 'POST', '/auth/register', body),
     );
   }
 
+  @ApiTags('Auth')
+  @ApiOperation({ summary: 'Authenticate user and obtain JWT access token' })
+  @ApiResponse({ status: 200, description: 'Login succeeded' })
+  @ApiResponse({ status: 401, description: 'Invalid credentials' })
+  @ApiResponse({ status: 429, description: 'Rate limit exceeded' })
   @Throttle({ default: { limit: 10, ttl: 60_000 } })
   @Post('auth/login')
-  login(@Body() body: LoginRequest, @Res() response: any) {
+  login(
+    @Body() body: LoginDto,
+    @Res({ passthrough: true }) response: Response,
+  ) {
     return this.proxy(
       response,
       this.gatewayService.forward('core', 'POST', '/auth/login', body),
     );
   }
 
+  @ApiTags('Catalog')
+  @ApiOperation({ summary: 'List all catalog products' })
+  @ApiResponse({ status: 200, description: 'List of products' })
   @Get('products')
-  products(@Res() response: any) {
+  products(@Res({ passthrough: true }) response: Response) {
     return this.proxy(
       response,
       this.gatewayService.forward('catalog', 'GET', '/products'),
     );
   }
 
+  @ApiTags('Catalog')
+  @ApiOperation({ summary: 'Create a new product in catalog' })
+  @ApiResponse({ status: 201, description: 'Product created' })
+  @ApiResponse({ status: 400, description: 'Validation error' })
   @Post('products')
-  createProduct(@Body() body: CreateProductRequest, @Res() response: any) {
+  createProduct(
+    @Body() body: CreateProductDto,
+    @Res({ passthrough: true }) response: Response,
+  ) {
     return this.proxy(
       response,
       this.gatewayService.forward('catalog', 'POST', '/products', body),
     );
   }
 
+  @ApiTags('Catalog')
+  @ApiOperation({ summary: 'Get product detail by UUID' })
+  @ApiResponse({ status: 200, description: 'Product detail' })
+  @ApiResponse({ status: 404, description: 'Product not found' })
   @Get('products/:id')
-  product(@Param('id') id: string, @Res() response: any) {
+  product(
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Res({ passthrough: true }) response: Response,
+  ) {
     return this.proxy(
       response,
       this.gatewayService.forward('catalog', 'GET', `/products/${id}`),
     );
   }
 
+  @ApiTags('Catalog')
+  @ApiOperation({ summary: 'Update product fields by UUID' })
+  @ApiResponse({ status: 200, description: 'Product updated' })
   @Patch('products/:id')
   updateProduct(
-    @Param('id') id: string,
-    @Body() body: UpdateProductRequest,
-    @Res() response: any,
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Body() body: UpdateProductDto,
+    @Res({ passthrough: true }) response: Response,
   ) {
     return this.proxy(
       response,
@@ -107,8 +161,15 @@ export class GatewayController {
     );
   }
 
+  @ApiTags('Cart')
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Get current user shopping cart' })
+  @ApiResponse({ status: 200, description: 'Cart items' })
   @Get('cart')
-  cart(@Headers('authorization') authorization: string, @Res() response: any) {
+  cart(
+    @Headers('authorization') authorization: string,
+    @Res({ passthrough: true }) response: Response,
+  ) {
     return this.proxy(
       response,
       this.gatewayService.forward(
@@ -121,11 +182,15 @@ export class GatewayController {
     );
   }
 
+  @ApiTags('Cart')
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Add item to shopping cart' })
+  @ApiResponse({ status: 201, description: 'Item added to cart' })
   @Post('cart/items')
   addCartItem(
-    @Body() body: AddCartItemRequest,
+    @Body() body: AddCartItemDto,
     @Headers('authorization') authorization: string,
-    @Res() response: any,
+    @Res({ passthrough: true }) response: Response,
   ) {
     return this.proxy(
       response,
@@ -139,12 +204,16 @@ export class GatewayController {
     );
   }
 
+  @ApiTags('Cart')
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Update cart item quantity' })
+  @ApiResponse({ status: 200, description: 'Cart item updated' })
   @Patch('cart/items/:productId')
   updateCartItem(
-    @Param('productId') productId: string,
-    @Body() body: UpdateCartItemRequest,
+    @Param('productId', new ParseUUIDPipe()) productId: string,
+    @Body() body: UpdateCartItemDto,
     @Headers('authorization') authorization: string,
-    @Res() response: any,
+    @Res({ passthrough: true }) response: Response,
   ) {
     return this.proxy(
       response,
@@ -158,11 +227,15 @@ export class GatewayController {
     );
   }
 
+  @ApiTags('Cart')
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Remove an item from shopping cart' })
+  @ApiResponse({ status: 200, description: 'Cart item removed' })
   @Delete('cart/items/:productId')
   removeCartItem(
-    @Param('productId') productId: string,
+    @Param('productId', new ParseUUIDPipe()) productId: string,
     @Headers('authorization') authorization: string,
-    @Res() response: any,
+    @Res({ passthrough: true }) response: Response,
   ) {
     return this.proxy(
       response,
@@ -176,12 +249,25 @@ export class GatewayController {
     );
   }
 
+  @ApiTags('Checkout & Orders')
+  @ApiBearerAuth()
+  @ApiHeader({
+    name: 'Idempotency-Key',
+    required: false,
+    description: 'Unique key to prevent duplicate checkout submissions',
+  })
+  @ApiOperation({
+    summary:
+      'Checkout cart and initiate asynchronous Order-Inventory Saga (with 5-min unpaid TTL)',
+  })
+  @ApiResponse({ status: 201, description: 'Order created (PENDING_INVENTORY)' })
+  @ApiResponse({ status: 409, description: 'Duplicate Idempotency-Key in flight' })
   @Post('checkout')
   checkout(
     @Headers('authorization') authorization: string,
-    @Res() response: any,
+    @Headers('idempotency-key') idempotencyKey: string,
+    @Res({ passthrough: true }) response: Response,
   ) {
-    console.log('>>>>>>>>>>>>> Authorization header:', authorization); // Log the authorization header
     return this.proxy(
       response,
       this.gatewayService.forward(
@@ -190,14 +276,19 @@ export class GatewayController {
         '/checkout',
         undefined,
         authorization,
+        idempotencyKey,
       ),
     );
   }
 
+  @ApiTags('Checkout & Orders')
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'List orders of the authenticated user' })
+  @ApiResponse({ status: 200, description: 'List of orders' })
   @Get('orders')
   orders(
     @Headers('authorization') authorization: string,
-    @Res() response: any,
+    @Res({ passthrough: true }) response: Response,
   ) {
     return this.proxy(
       response,
@@ -211,11 +302,16 @@ export class GatewayController {
     );
   }
 
+  @ApiTags('Checkout & Orders')
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Get order details by UUID' })
+  @ApiResponse({ status: 200, description: 'Order detail' })
+  @ApiResponse({ status: 404, description: 'Order not found' })
   @Get('orders/:id')
   order(
-    @Param('id') id: string,
+    @Param('id', new ParseUUIDPipe()) id: string,
     @Headers('authorization') authorization: string,
-    @Res() response: any,
+    @Res({ passthrough: true }) response: Response,
   ) {
     return this.proxy(
       response,
@@ -229,12 +325,22 @@ export class GatewayController {
     );
   }
 
+  @ApiTags('Payments')
+  @ApiBearerAuth()
+  @ApiOperation({
+    summary: 'Mark payment as SUCCESS (commits inventory via Saga)',
+  })
+  @ApiResponse({ status: 200, description: 'Payment marked SUCCESS, order PAID' })
+  @ApiResponse({
+    status: 409,
+    description: 'Order is not in AWAITING_PAYMENT status (e.g. expired/cancelled)',
+  })
   @Post('payments/:paymentId/success')
   paymentSuccess(
-    @Param('paymentId') paymentId: string,
-    @Body() body: PaymentSuccessRequest,
+    @Param('paymentId', new ParseUUIDPipe()) paymentId: string,
+    @Body() body: PaymentSuccessDto,
     @Headers('authorization') authorization: string,
-    @Res() response: any,
+    @Res({ passthrough: true }) response: Response,
   ) {
     return this.proxy(
       response,
@@ -248,11 +354,20 @@ export class GatewayController {
     );
   }
 
+  @ApiTags('Payments')
+  @ApiBearerAuth()
+  @ApiOperation({
+    summary: 'Mark payment as FAILED (releases reserved inventory via Saga)',
+  })
+  @ApiResponse({
+    status: 200,
+    description: 'Payment marked FAILED, compensating inventory release queued',
+  })
   @Post('payments/:paymentId/fail')
   paymentFail(
-    @Param('paymentId') paymentId: string,
+    @Param('paymentId', new ParseUUIDPipe()) paymentId: string,
     @Headers('authorization') authorization: string,
-    @Res() response: any,
+    @Res({ passthrough: true }) response: Response,
   ) {
     return this.proxy(
       response,
@@ -266,8 +381,12 @@ export class GatewayController {
     );
   }
 
-  private async proxy(response: any, request: Promise<ProxyResult>) {
+  private async proxy(
+    response: Response,
+    request: Promise<ProxyResult>,
+  ): Promise<unknown> {
     const result = await request;
-    return response.status(result.status).send(result.body);
+    response.status(result.status);
+    return result.body;
   }
 }
